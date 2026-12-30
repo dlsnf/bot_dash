@@ -413,39 +413,52 @@ html.can-pull-refresh body { overscroll-behavior-y: none; }
   top: calc(var(--topbar-h, 0px) - 1px);
   z-index: 15;
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-  padding: 8px 0;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  /* 위 간격은 막대 패딩이다. 바깥 마진은 붙는 순간 사라져 상태박스 위가 좁아진다.
+     1px 겹침만큼 패딩을 더해, 스크롤 전과 붙은 뒤의 보이는 간격이 같다. */
+  margin-top: -1px;
+  padding: 21px 0 8px;
   background: rgba(7, 7, 15, 0.82);
   backdrop-filter: blur(16px);
 }
 
-.view-tabs { display: flex; gap: 8px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.view-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  order: -1;
+  gap: 14px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.view-tabs { display: flex; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
 
 .tab-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex: 0 0 auto;
-  margin-left: auto;
-  align-self: flex-end;
-  padding-bottom: 1px;
+  margin: 0;
+  align-self: flex-start;
+  padding-bottom: 0;
   font-size: 12px;
   line-height: 1;
-  margin-right: 8px;
 }
 
-/* 2026-10-15 14:33:20 은 19자다. 글꼴에 고정폭 숫자가 없어도 칸이 밀리지 않게 한다. */
+/* 시각 칸은 글자 너비만큼만 쓴다. 새로고침 버튼이 글자 바로 옆에 붙게 한다. */
 .tab-updated {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  flex: 0 0 19ch;
-  width: 19ch;
-  min-width: 19ch;
-  max-width: 19ch;
+  justify-content: flex-start;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   padding: 0;
   color: var(--muted);
@@ -1570,7 +1583,8 @@ body[data-page="login"].auth-ready .login-shell { visibility: visible; }
 
 @media (max-width: 767px) {
   .wrap { width: min(1120px, calc(100% - 20px)); }
-  .topbar-inner { gap: 8px; padding: 10px 0 8px; }
+  .topbar-inner { gap: 0; padding: 10px 0 12px; }
+  .tool-panel.is-open { margin-top: 8px; }
   .brand-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1613,7 +1627,7 @@ body[data-page="login"].auth-ready .login-shell { visibility: visible; }
   }
   .card-grid { grid-template-columns: 1fr; }
   .view-tabs button { padding: 0 12px; }
-  .tab-meta { font-size: 11px; }
+
   .visitor-blogs.is-single .visitor-num { font-size: 46px; }
   .visitor-blogs:not(.is-single) .visitor-num { font-size: clamp(20px, 30cqi, 32px); }
   .chart-card { padding: 14px 12px 8px; }
@@ -2216,71 +2230,77 @@ html[data-latest-boot="9"] .latest-page.is-boot .latest-item:nth-child(n + 10) {
   html[data-latest="closed"] .latest-ticker-row { padding-right: 0; }
 }
 
-.work-status-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex: none;
-  height: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(28, 28, 30, 0.72);
-  color: #8E8E93;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
+.work-status-sticky {
+  flex: 0 1 400px;
+  width: 400px;
+  max-width: 100%;
+  min-width: 0;
 }
-
-.work-status-toggle i { font-size: 13px; }
-
-.work-status-count {
-  font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: "tnum" 1, "lnum" 1;
-}
-
-.work-status-toggle.is-green,
-.work-status-card.is-green .work-status-mark { color: #30D158; }
-.work-status-toggle.is-yellow,
-.work-status-card.is-yellow .work-status-mark { color: #FFD60A; }
-.work-status-toggle.is-red,
-.work-status-card.is-red .work-status-mark { color: #FF453A; }
-.work-status-toggle.is-gray,
-.work-status-card.is-gray .work-status-mark { color: #8E8E93; }
-
-.work-status-toggle[aria-expanded="true"] { border-color: rgba(255, 255, 255, 0.32); }
-
-.work-status-panel { margin-top: 8px; }
 
 .work-status-card {
   width: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 22px;
-  padding: 16px 16px 14px;
-  background: rgba(28, 28, 30, 0.78);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  padding: 8px 10px 7px;
+  background: rgba(44, 44, 46, 0.92);
+  color: #f2f2f7;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
 }
 
 .work-status-head {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.work-status-mark { flex: none; font-size: 16px; }
+.work-status-head:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline-offset: 2px;
+}
+
+.work-status-card.is-collapsed .work-status-note,
+.work-status-card.is-collapsed .work-status-bar,
+.work-status-card.is-collapsed .work-status-workers,
+.work-status-card.is-collapsed .work-status-cell:not(.is-summary) {
+  display: none;
+}
+
+.work-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(142, 142, 147, 0.28);
+  color: #8E8E93;
+}
+
+.work-status-mark { font-size: 12px; line-height: 1; }
 
 .work-status-title {
   margin: 0;
   min-width: 0;
   overflow: hidden;
   color: #f2f2f7;
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 1.3;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2288,77 +2308,87 @@ html[data-latest-boot="9"] .latest-page.is-boot .latest-item:nth-child(n + 10) {
 .work-status-fraction {
   margin-left: auto;
   flex: none;
-  color: #f2f2f7;
-  font-size: 18px;
+  color: #8E8E93;
+  font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
 }
 
 .work-status-note {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   color: #8E8E93;
-  font-size: 14px;
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .work-status-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px 16px;
-  margin-top: 14px;
+  gap: 4px;
+  margin-top: 7px;
 }
 
-.work-status-cell { min-width: 0; }
+.work-status-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  min-height: 22px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: rgba(118, 118, 128, 0.24);
+}
 
 .work-status-k {
-  display: block;
+  flex: none;
   color: #8E8E93;
-  font-size: 12px;
-  line-height: 1.3;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
 
 .work-status-v {
-  display: block;
   min-width: 0;
   overflow: hidden;
   color: #f2f2f7;
-  font-size: 15px;
+  font-size: 11px;
   font-weight: 650;
-  line-height: 1.35;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.work-status-v.is-quiet { color: #8E8E93; }
-.work-status-v.is-green { color: #30D158; }
-.work-status-v.is-yellow { color: #FFD60A; }
-.work-status-v.is-red { color: #FF453A; }
-.work-status-v.is-gray { color: #8E8E93; }
-
 .work-status-bar {
   display: flex;
-  gap: 3px;
-  margin-top: 14px;
+  gap: 4px;
+  margin-top: 8px;
 }
 
 .work-status-seg {
   flex: 1 1 0;
-  height: 6px;
+  height: 5px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(142, 142, 147, 0.35);
 }
 
-.work-status-bar.is-green .work-status-seg.is-on { background: #30D158; }
-.work-status-bar.is-yellow .work-status-seg.is-on { background: #FFD60A; }
-.work-status-bar.is-red .work-status-seg.is-on { background: #FF453A; }
-.work-status-bar.is-gray .work-status-seg.is-on { background: #8E8E93; }
-
 .work-status-workers {
+  position: relative;
   list-style: none;
+  max-height: 64px;
   margin: 12px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .work-status-worker {
@@ -2366,8 +2396,9 @@ html[data-latest-boot="9"] .latest-page.is-boot .latest-item:nth-child(n + 10) {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 36px;
-  padding: 6px 8px;
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 11px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -2383,29 +2414,47 @@ html[data-latest-boot="9"] .latest-page.is-boot .latest-item:nth-child(n + 10) {
   white-space: nowrap;
 }
 
-.work-status-worker.is-green { color: #30D158; }
-.work-status-worker.is-yellow { color: #FFD60A; }
-.work-status-worker.is-red { color: #FF453A; }
-.work-status-worker.is-gray { color: #8E8E93; }
 .work-status-worker[aria-current="true"] { background: rgba(255, 255, 255, 0.06); }
 
 @media (max-width: 767px) {
-  .view-bar { gap: 6px; }
-  .view-tabs { gap: 4px; }
-  .view-tabs button { padding: 0 8px; gap: 4px; }
-  .tab-meta { gap: 4px; margin-right: 0; font-size: 11px; }
-  .tab-updated {
-    flex: 0 1 auto;
-    width: auto;
-    min-width: 0;
-    max-width: 5.6ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  /* 막대 상자를 없애 탭과 시각은 문서와 함께 올라가게 한다. 상태박스만 붙는다. */
+  .view-bar { display: contents; }
+  .work-status-sticky {
+    position: sticky;
+    top: calc(var(--topbar-h, 0px) - 1px);
+    z-index: 15;
+    flex: none;
+    width: 100%;
+    margin-top: -1px;
+    /* 위 13px는 헤더와 1px 겹친 뒤 12px로 보인다. 아래도 그 12px를 둔다. */
+    padding: 13px 0 12px;
+    background: rgba(7, 7, 15, 0.82);
+    backdrop-filter: blur(16px);
   }
-  .tab-updated .tab-ch:nth-child(-n+11),
-  .tab-updated .tab-ch:nth-child(n+17) { display: none; }
-  .work-status-card { padding: 14px 12px 12px; }
-  .work-status-title,
-  .work-status-fraction { font-size: 16px; }
-  .work-status-grid { gap: 8px 10px; }
+  .view-side {
+    order: 0;
+    flex: none;
+    width: 100%;
+    gap: 16px;
+    margin-top: 0;
+    padding-bottom: 18px;
+  }
+  .view-tabs { width: 100%; gap: 8px; }
+  .view-tabs button { flex: 1 1 0; padding: 0 10px; gap: 6px; }
+  .tab-meta {
+    width: auto;
+    max-width: 100%;
+    gap: 4px;
+    margin: 0;
+    min-height: 0;
+    font-size: 12px;
+  }
+  .tab-reload {
+    flex: 0 0 1.15em;
+    width: 1.15em;
+    height: 1.15em;
+    transform: none;
+  }
+  .work-status-card { width: 100%; margin: 0; }
+  .latest { margin-top: 0; }
 }

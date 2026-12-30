@@ -12,21 +12,34 @@
     photo: "fa-camera",
     review: "fa-clipboard-check",
     comment: "fa-comment",
-    apply: "fa-paper-plane",
+    apply: "fa-cube",
     other: "fa-briefcase",
     clock: "fa-clock",
     plug: "fa-plug",
     hourglass: "fa-hourglass-half"
   };
-  var TONES = { green: 1, yellow: 1, red: 1, gray: 1, quiet: 1 };
 
   function iconName(name) {
     return ICONS[name] ? name : "other";
   }
 
-  function setIcon(node, name) {
+  function hexColor(value) {
+    if (typeof value !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(value)) return "";
+    return value.toUpperCase();
+  }
+
+  function wash(hex, alpha) {
+    var color = hexColor(hex) || "#8E8E93";
+    var n = parseInt(color.slice(1), 16);
+    var r = (n >> 16) & 255;
+    var g = (n >> 8) & 255;
+    var b = n & 255;
+    return "rgba(" + r + ", " + g + ", " + b + ", " + alpha + ")";
+  }
+
+  function setIcon(node, name, locked) {
     if (!node) return;
-    node.className = "fa-solid " + ICONS[iconName(name)];
+    node.className = (locked ? "work-status-mark " : "") + "fa-solid " + ICONS[iconName(name)];
   }
 
   function text(node, value) {
@@ -35,8 +48,47 @@
     if (node.textContent !== next) node.textContent = next;
   }
 
-  function toneClass(tone) {
-    return TONES[tone] ? "is-" + tone : "";
+  function emptyDisplay(title, icon) {
+    return {
+      title: title,
+      icon: icon,
+      tint: "",
+      trailing: "",
+      metrics: [],
+      progress: null
+    };
+  }
+
+  function shownDisplay(source) {
+    if (!source || typeof source !== "object") return emptyDisplay("연동 대기", "plug");
+    var metrics = [];
+    var incoming = Array.isArray(source.metrics) ? source.metrics : [];
+    var index;
+    for (index = 0; index < incoming.length && metrics.length < 6; index += 1) {
+      var metric = incoming[index];
+      if (!metric || typeof metric !== "object") continue;
+      metrics.push({
+        label: metric.label == null ? "" : String(metric.label),
+        value: metric.value == null ? "" : String(metric.value),
+        color: hexColor(metric.color)
+      });
+    }
+    var progress = null;
+    var raw = source.progress;
+    if (raw && typeof raw.steps === "number" && typeof raw.step === "number") {
+      if (raw.steps > 0 && raw.step >= 0 && raw.step <= raw.steps) {
+        progress = { steps: raw.steps, step: raw.step };
+      }
+    }
+    var title = source.title == null ? "" : String(source.title);
+    return {
+      title: title || "연동 대기",
+      icon: ICONS[source.icon] ? source.icon : "other",
+      tint: hexColor(source.tint),
+      trailing: source.trailing == null ? "" : String(source.trailing),
+      metrics: metrics,
+      progress: progress
+    };
   }
 
   function waitingView() {
@@ -49,6 +101,7 @@
       title: "연동 대기",
       fraction: "",
       note: "맥미니에서 상태 파일이 도착하면 여기에 표시됩니다.",
+      display: emptyDisplay("연동 대기", "plug"),
       rows: [],
       done: 0,
       total: 0,
@@ -71,47 +124,33 @@
     copy.icon = "clock";
     copy.button = "지연";
     copy.cycle = false;
-    if (Array.isArray(copy.rows)) {
-      copy.rows.forEach(function (row) {
-        if (!row) return;
-        if (row.k === "상태") {
-          row.v = "상태 확인 지연";
-          row.tone = "gray";
-        } else if (row.tone === "green" || row.tone === "yellow" || row.tone === "red") {
-          row.tone = "quiet";
-        }
+    var display = shownDisplay(copy.display);
+    display.tint = "#8E8E93";
+    display.icon = "clock";
+    display.trailing = "지연";
+    display.progress = null;
+    display.metrics.forEach(function (metric) { metric.color = "#8E8E93"; });
+    copy.display = display;
+    if (Array.isArray(copy.workers)) {
+      copy.workers.forEach(function (worker) {
+        if (worker) worker.display = display;
       });
     }
     return copy;
   }
 
   function boot() {
-    var button = document.getElementById("workStatusToggle");
-    var panel = document.getElementById("workStatusPanel");
-    if (!button || !panel || button.dataset.ready === "1") return;
-    button.dataset.ready = "1";
-    var card = panel.querySelector(".work-status-card");
-    var mark = panel.querySelector(".work-status-mark");
-    var title = panel.querySelector(".work-status-title");
-    var fraction = panel.querySelector(".work-status-fraction");
-    var note = panel.querySelector(".work-status-note");
-    var grid = panel.querySelector(".work-status-grid");
-    var bar = panel.querySelector(".work-status-bar");
-    var list = panel.querySelector(".work-status-workers");
-    var cells = [];
-    var index;
-    for (index = 0; index < 6; index += 1) {
-      var cell = document.createElement("div");
-      cell.className = "work-status-cell";
-      var label = document.createElement("span");
-      label.className = "work-status-k";
-      var value = document.createElement("span");
-      value.className = "work-status-v";
-      cell.appendChild(label);
-      cell.appendChild(value);
-      cells.push({ label: label, value: value });
-      if (grid) grid.appendChild(cell);
-    }
+    var card = document.getElementById("workStatusPanel");
+    if (!card || card.dataset.ready === "1") return;
+    card.dataset.ready = "1";
+    var head = card.querySelector(".work-status-head");
+    var mark = card.querySelector(".work-status-mark");
+    var title = card.querySelector(".work-status-title");
+    var fraction = card.querySelector(".work-status-fraction");
+    var note = card.querySelector(".work-status-note");
+    var grid = card.querySelector(".work-status-grid");
+    var bar = card.querySelector(".work-status-bar");
+    var list = card.querySelector(".work-status-workers");
 
     var seen = "";
     var failed = false;
@@ -125,16 +164,6 @@
     try {
       reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     } catch (error) {}
-
-    function setOpen(open) {
-      button.setAttribute("aria-expanded", open ? "true" : "false");
-      panel.hidden = !open;
-      armCycle();
-    }
-
-    button.addEventListener("click", function () {
-      setOpen(button.getAttribute("aria-expanded") !== "true");
-    });
 
     function workerIndex(id) {
       var workers = payload.workers || [];
@@ -153,26 +182,96 @@
       return current || null;
     }
 
-    function paintBar() {
+    function currentDisplay() {
+      var worker = focusedWorker();
+      if (worker && worker.display) return shownDisplay(worker.display);
+      return shownDisplay(payload.display);
+    }
+
+    function paintBadge(hex) {
+      var badge = card.querySelector(".work-status-badge");
+      if (!badge) return;
+      var color = hexColor(hex) || "#8E8E93";
+      badge.style.color = color;
+      badge.style.backgroundColor = wash(color, "0.22");
+    }
+
+    function paintBar(display) {
       if (!bar) return;
-      var show = !!payload.showBar && payload.total > 0;
+      var progress = display.progress;
+      var show = !!(progress && progress.steps > 0);
+      var step = show ? progress.step : 0;
+      var steps = show ? progress.steps : 0;
       bar.hidden = !show;
-      bar.className = "work-status-bar is-" + (payload.tone || "gray");
+      bar.className = "work-status-bar";
       bar.setAttribute("aria-valuemin", "0");
-      bar.setAttribute("aria-valuemax", String(show ? payload.total : 0));
-      bar.setAttribute("aria-valuenow", String(show ? payload.done : 0));
+      bar.setAttribute("aria-valuemax", String(steps));
+      bar.setAttribute("aria-valuenow", String(step));
       bar.replaceChildren();
       if (!show) return;
-      var slots = payload.total > 16 ? 16 : payload.total;
-      var filled = Math.round((payload.done / payload.total) * slots);
-      if (payload.done > 0 && filled < 1) filled = 1;
+      var slots = steps > 16 ? 16 : steps;
+      var filled = Math.round((step / steps) * slots);
+      if (step > 0 && filled < 1) filled = 1;
       if (filled > slots) filled = slots;
+      var on = hexColor(display.tint) || "#8E8E93";
+      var off = wash(on, "0.28");
       var slot;
       for (slot = 0; slot < slots; slot += 1) {
         var piece = document.createElement("span");
         piece.className = "work-status-seg" + (slot < filled ? " is-on" : "");
+        piece.style.backgroundColor = slot < filled ? on : off;
         bar.appendChild(piece);
       }
+    }
+
+    function setFolded(folded) {
+      card.classList.toggle("is-collapsed", folded);
+      if (head) head.setAttribute("aria-expanded", folded ? "false" : "true");
+    }
+
+    if (head) {
+      head.addEventListener("click", function () {
+        setFolded(!card.classList.contains("is-collapsed"));
+      });
+    }
+
+    function paintDisplay() {
+      var display = currentDisplay();
+      var folded = card.classList.contains("is-collapsed");
+      card.className = folded ? "work-status-card is-collapsed" : "work-status-card";
+      setIcon(mark, display.icon, true);
+      paintBadge(display.tint);
+      text(title, display.title);
+      text(fraction, display.trailing);
+      if (fraction) {
+        fraction.hidden = !display.trailing;
+        fraction.style.color = hexColor(display.tint) || "#8E8E93";
+      }
+      var spoken = payload.link === "waiting" ? "연동 대기" : (display.title + " " + display.trailing).trim();
+      card.setAttribute("aria-label", "업무 현황, " + (spoken || "대기"));
+      if (grid) {
+        grid.hidden = display.metrics.length === 0;
+        grid.replaceChildren();
+        var namedSummary = display.metrics.some(function (metric) {
+          return metric.label === "작업" || metric.label === "상태";
+        });
+        display.metrics.forEach(function (metric, index) {
+          var item = document.createElement("div");
+          var summary = namedSummary ? (metric.label === "작업" || metric.label === "상태") : index < 2;
+          item.className = "work-status-cell" + (summary ? " is-summary" : "");
+          var label = document.createElement("span");
+          label.className = "work-status-k";
+          label.textContent = metric.label;
+          var value = document.createElement("span");
+          value.className = "work-status-v";
+          value.style.color = hexColor(metric.color) || "#8E8E93";
+          value.textContent = metric.value;
+          item.appendChild(label);
+          item.appendChild(value);
+          grid.appendChild(item);
+        });
+      }
+      paintBar(display);
     }
 
     function paintWorkers() {
@@ -186,7 +285,8 @@
         var item = document.createElement("li");
         var row = document.createElement("button");
         row.type = "button";
-        row.className = "work-status-worker is-" + (worker.tone || "gray");
+        row.className = "work-status-worker";
+        if (worker.display && hexColor(worker.display.tint)) row.style.color = hexColor(worker.display.tint);
         if (active && worker.id === active.id) row.setAttribute("aria-current", "true");
         var rowIcon = document.createElement("i");
         rowIcon.setAttribute("aria-hidden", "true");
@@ -199,20 +299,19 @@
           userPin = worker.id;
           focus = workerIndex(worker.id);
           paintWorkers();
-          paintFocus();
+          paintDisplay();
           armCycle();
         });
         item.appendChild(row);
         list.appendChild(item);
       });
-    }
-
-    function paintFocus() {
-      var worker = focusedWorker();
-      if (!worker || !cells[0] || !cells[1]) return;
-      text(cells[0].value, worker.step);
-      text(cells[1].value, worker.label);
-      cells[1].value.className = "work-status-v " + toneClass(worker.tone);
+      var current = list.querySelector('[aria-current="true"]');
+      var item = current && current.parentElement;
+      if (!item) return;
+      var top = item.offsetTop;
+      var bottom = top + item.offsetHeight;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
     }
 
     function paint(next) {
@@ -220,38 +319,18 @@
       var workers = payload.workers || [];
       if (payload.pin && !userPin) focus = workerIndex(payload.pin);
       if (focus >= workers.length) focus = 0;
-      button.className = "work-status-toggle is-" + (payload.tone || "gray");
-      setIcon(button.querySelector("i"), payload.icon);
-      text(button.querySelector(".work-status-count"), payload.button || "대기");
-      var spoken = payload.link === "waiting" ? "연동 대기" : ((payload.title || "") + " " + (payload.button || "")).trim();
-      button.setAttribute("aria-label", "업무 현황, " + (spoken || "대기"));
-      card.className = "work-status-card is-" + (payload.tone || "gray");
-      setIcon(mark, payload.icon);
-      text(title, payload.title || "연동 대기");
-      text(fraction, payload.fraction || "");
-      if (fraction) fraction.hidden = !payload.fraction;
       text(note, payload.note || "");
-      if (note) note.hidden = !payload.note;
-      var rows = Array.isArray(payload.rows) ? payload.rows : [];
-      if (grid) grid.hidden = rows.length === 0;
-      cells.forEach(function (cell, cellIndex) {
-        var row = rows[cellIndex];
-        text(cell.label, row ? row.k : "");
-        text(cell.value, row ? row.v : "");
-        cell.value.className = "work-status-v " + toneClass(row && row.tone);
-      });
-      paintBar();
+      if (note) note.hidden = payload.link !== "waiting";
       paintWorkers();
-      paintFocus();
+      paintDisplay();
       armCycle();
     }
 
     function armCycle() {
       if (cycleTimer) clearInterval(cycleTimer);
       cycleTimer = 0;
-      var open = button.getAttribute("aria-expanded") === "true";
       var workers = payload.workers || [];
-      if (!open || reduceMotion || !payload.cycle || userPin || workers.length < 2) return;
+      if (reduceMotion || !payload.cycle || userPin || workers.length < 2) return;
       if (document.visibilityState === "hidden") return;
       cycleTimer = setInterval(function () {
         var current = workers[focus];
@@ -263,7 +342,7 @@
           return;
         }
         paintWorkers();
-        paintFocus();
+        paintDisplay();
       }, CYCLE_MS);
     }
 

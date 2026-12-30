@@ -5,7 +5,8 @@
  * 공개 주소에 JSON 원본을 두지 않고, 이 파일도 상태 파일을 만들지 않는다.
  */
 
-const BOTDASH_WORK_STATUS_MAX_BYTES = 16384;
+const BOTDASH_WORK_STATUS_MAX_BYTES = 32768;
+const BOTDASH_WORK_STATUS_MAX_WORKERS = 30;
 const BOTDASH_WORK_STATUS_CHECK_SECONDS = 720;
 const BOTDASH_WORK_STATUS_LINK_SECONDS = 180;
 const BOTDASH_WORK_STATUS_FUTURE_SECONDS = 120;
@@ -42,6 +43,7 @@ function botdash_work_status_text($value, $maxChars, $allowEmpty) {
     if (!is_string($value)) return null;
     if (preg_match('/[\x00-\x1F\x7F]/', $value)) return null;
     if (strpos($value, "<") !== false || strpos($value, ">") !== false) return null;
+    if (stripos($value, "://") !== false || stripos($value, "url(") !== false) return null;
     if (strlen($value) > $maxChars * 4) return null;
     if (function_exists("mb_strlen") && mb_strlen($value, "UTF-8") > $maxChars) return null;
     if (!$allowEmpty && $value === "") return null;
@@ -72,13 +74,88 @@ function botdash_work_status_deny_key($key) {
     return false;
 }
 
-function botdash_work_status_worker($row) {
+function botdash_work_status_icons() {
+    return array("research", "draft", "photo", "review", "comment", "apply", "other", "clock", "plug", "hourglass");
+}
+
+function botdash_work_status_hex($value) {
+    if (!is_string($value) || !preg_match('/^#[0-9A-Fa-f]{6}$/', $value)) return null;
+    return strtoupper($value);
+}
+
+function botdash_work_status_read_progress($value) {
+    if ($value === null) return array("ok" => true, "progress" => null);
+    if (!is_array($value) || botdash_work_status_is_list($value) || $value === array()) return array("ok" => false, "progress" => null);
+    $allowed = array("steps" => true, "step" => true);
+    foreach ($value as $key => $unused) {
+        if (!is_string($key) || !isset($allowed[$key]) || botdash_work_status_deny_key($key)) return array("ok" => false, "progress" => null);
+    }
+    foreach ($allowed as $key => $unused) {
+        if (!array_key_exists($key, $value)) return array("ok" => false, "progress" => null);
+    }
+    $steps = botdash_work_status_int($value["steps"], 1, 999);
+    $step = botdash_work_status_int($value["step"], 0, 999);
+    if ($steps === null || $step === null || $step > $steps) return array("ok" => false, "progress" => null);
+    return array("ok" => true, "progress" => array("steps" => $steps, "step" => $step));
+}
+
+function botdash_work_status_read_metric($row) {
     if (!is_array($row) || botdash_work_status_is_list($row) || $row === array()) return null;
-    $allowed = array("id" => true, "title" => true, "step" => true, "kind" => true, "phase" => true, "done" => true, "total" => true);
+    $allowed = array("label" => true, "value" => true, "color" => true);
     foreach ($row as $key => $unused) {
         if (!is_string($key) || !isset($allowed[$key]) || botdash_work_status_deny_key($key)) return null;
     }
     foreach ($allowed as $key => $unused) {
+        if (!array_key_exists($key, $row)) return null;
+    }
+    $label = botdash_work_status_text($row["label"], 40, false);
+    $value = botdash_work_status_text($row["value"], 80, true);
+    $color = botdash_work_status_hex(isset($row["color"]) ? $row["color"] : null);
+    if ($label === null || $value === null || $color === null) return null;
+    return array("label" => $label, "value" => $value, "color" => $color);
+}
+
+// Notify와 웹이 같이 그리는 표시. 없는 경우는 null이고, 있으면 받은 문구와 색을 유지한다.
+function botdash_work_status_read_display($value) {
+    if (!is_array($value) || botdash_work_status_is_list($value) || $value === array()) return null;
+    $allowed = array("title" => true, "icon" => true, "tint" => true, "trailing" => true, "metrics" => true, "progress" => true);
+    foreach ($value as $key => $unused) {
+        if (!is_string($key) || !isset($allowed[$key]) || botdash_work_status_deny_key($key)) return null;
+    }
+    foreach ($allowed as $key => $unused) {
+        if (!array_key_exists($key, $value)) return null;
+    }
+    $title = botdash_work_status_text($value["title"], 80, false);
+    $trailing = botdash_work_status_text($value["trailing"], 24, true);
+    $tint = botdash_work_status_hex($value["tint"]);
+    if ($title === null || $trailing === null || $tint === null) return null;
+    if (!in_array($value["icon"], botdash_work_status_icons(), true)) return null;
+    if (!botdash_work_status_is_list($value["metrics"]) || count($value["metrics"]) > 6) return null;
+    $metrics = array();
+    foreach ($value["metrics"] as $metric) {
+        $parsed = botdash_work_status_read_metric($metric);
+        if ($parsed === null) return null;
+        $metrics[] = $parsed;
+    }
+    $progress = botdash_work_status_read_progress($value["progress"]);
+    if (!$progress["ok"]) return null;
+    return array(
+        "title" => $title,
+        "icon" => $value["icon"],
+        "tint" => $tint,
+        "trailing" => $trailing,
+        "metrics" => $metrics,
+        "progress" => $progress["progress"]
+    );
+}
+
+function botdash_work_status_worker($row) {
+    if (!is_array($row) || botdash_work_status_is_list($row) || $row === array()) return null;
+    $required = array("id" => true, "title" => true, "step" => true, "kind" => true, "phase" => true, "done" => true, "total" => true);
+    foreach ($row as $key => $unused) {
+        if (!is_string($key) || (!isset($required[$key]) && $key !== "display") || botdash_work_status_deny_key($key)) return null;
+    }
+    foreach ($required as $key => $unused) {
         if (!array_key_exists($key, $row)) return null;
     }
     $id = botdash_work_status_text($row["id"], 32, false);
@@ -91,6 +168,11 @@ function botdash_work_status_worker($row) {
     $done = botdash_work_status_int($row["done"], 0, 999);
     $total = botdash_work_status_int($row["total"], 0, 999);
     if ($done === null || $total === null || $done > $total) return null;
+    $display = null;
+    if (array_key_exists("display", $row) && $row["display"] !== null) {
+        $display = botdash_work_status_read_display($row["display"]);
+        if ($display === null) return null;
+    }
     return array(
         "id" => $id,
         "title" => $title,
@@ -98,13 +180,14 @@ function botdash_work_status_worker($row) {
         "kind" => $row["kind"],
         "phase" => $row["phase"],
         "done" => $done,
-        "total" => $total
+        "total" => $total,
+        "display" => $display
     );
 }
 
 function botdash_work_status_normalize($data, $now) {
     if (!is_array($data) || $data === array() || botdash_work_status_is_list($data)) return array(null, "schema");
-    $allowed = array(
+    $required = array(
         "version" => true, "seq" => true, "heartbeat" => true, "workId" => true,
         "title" => true, "step" => true, "kind" => true, "phase" => true,
         "done" => true, "total" => true, "env" => true, "owner" => true,
@@ -112,9 +195,9 @@ function botdash_work_status_normalize($data, $now) {
         "dayIndex" => true, "dayTotal" => true, "awaiting" => true, "workers" => true
     );
     foreach ($data as $key => $unused) {
-        if (!is_string($key) || !isset($allowed[$key]) || botdash_work_status_deny_key($key)) return array(null, "schema");
+        if (!is_string($key) || (!isset($required[$key]) && $key !== "display") || botdash_work_status_deny_key($key)) return array(null, "schema");
     }
-    foreach ($allowed as $key => $unused) {
+    foreach ($required as $key => $unused) {
         if (!array_key_exists($key, $data)) return array(null, "schema");
     }
     if ($data["version"] !== 1 || !is_bool($data["heartbeat"])) return array(null, "schema");
@@ -146,7 +229,7 @@ function botdash_work_status_normalize($data, $now) {
     if (!$checked) return array(null, "time");
     $skew = $checked->getTimestamp() - $now->getTimestamp();
     if ($skew > BOTDASH_WORK_STATUS_FUTURE_SECONDS) return array(null, "time");
-    if (!botdash_work_status_is_list($data["workers"]) || count($data["workers"]) > 8) return array(null, "schema");
+    if (!botdash_work_status_is_list($data["workers"]) || count($data["workers"]) > BOTDASH_WORK_STATUS_MAX_WORKERS) return array(null, "schema");
     $workers = array();
     $seen = array();
     foreach ($data["workers"] as $row) {
@@ -154,6 +237,11 @@ function botdash_work_status_normalize($data, $now) {
         if ($worker === null || isset($seen[$worker["id"]])) return array(null, "schema");
         $seen[$worker["id"]] = true;
         $workers[] = $worker;
+    }
+    $display = null;
+    if (array_key_exists("display", $data) && $data["display"] !== null) {
+        $display = botdash_work_status_read_display($data["display"]);
+        if ($display === null) return array(null, "schema");
     }
     return array(array(
         "version" => 1,
@@ -175,7 +263,8 @@ function botdash_work_status_normalize($data, $now) {
         "dayIndex" => $dayIndex,
         "dayTotal" => $dayTotal,
         "awaiting" => $awaiting,
-        "workers" => $workers
+        "workers" => $workers,
+        "display" => $display
     ), "");
 }
 
@@ -200,6 +289,7 @@ function botdash_work_status_stored($fields, $receivedAt) {
         "dayTotal" => $fields["dayTotal"],
         "awaiting" => $fields["awaiting"],
         "workers" => $fields["workers"],
+        "display" => $fields["display"],
         "receivedAt" => $receivedAt
     );
 }
@@ -350,6 +440,14 @@ function botdash_work_status_blank() {
         "fraction" => "",
         "note" => "맥미니에서 상태 파일이 도착하면 여기에 표시됩니다.",
         "rows" => array(),
+        "display" => array(
+            "title" => "연동 대기",
+            "icon" => "plug",
+            "tint" => "#8E8E93",
+            "trailing" => "",
+            "metrics" => array(),
+            "progress" => null
+        ),
         "done" => 0,
         "total" => 0,
         "showBar" => false,
@@ -403,6 +501,100 @@ function botdash_work_status_next_label($title, $index, $total) {
     $label = $title === "" ? "다음 업무" : $title;
     if ($total > 0) $label .= "(" . $index . "/" . $total . ")";
     return $label;
+}
+
+function botdash_work_status_count_value($name, $index, $total) {
+    if ($name === "" && $total === 0) return "없음";
+    $value = $name === "" ? "다음 업무" : $name;
+    if ($total > 0) $value .= " (" . $index . "/" . $total . ")";
+    return $value;
+}
+
+function botdash_work_status_next_cell($stored, $phase) {
+    $reserved = $phase === "scheduled" || $phase === "idle" || $phase === "done";
+    if (!$reserved) {
+        return array(
+            "다음 작업",
+            botdash_work_status_next_label($stored["nextTitle"], $stored["dayIndex"], $stored["dayTotal"])
+        );
+    }
+    $clock = $phase === "done" ? $stored["nextAt"] : ($stored["startAt"] !== "" ? $stored["startAt"] : $stored["nextAt"]);
+    $name = $phase === "done" && $stored["nextTitle"] !== "" ? $stored["nextTitle"] : $stored["title"];
+    $label = $clock !== "" ? ("다음 " . $clock) : "다음 작업";
+    return array($label, botdash_work_status_count_value($name, $stored["dayIndex"], $stored["dayTotal"]));
+}
+
+function botdash_work_status_tint_for($tone, $othersRunning) {
+    if ($tone === "red") return "#FF453A";
+    if ($tone === "yellow") return $othersRunning ? "#FF9F0A" : "#FFD60A";
+    if ($tone === "green") return "#30D158";
+    return "#8E8E93";
+}
+
+function botdash_work_status_others_running($workers, $exceptId) {
+    foreach ($workers as $worker) {
+        if (!is_array($worker)) continue;
+        if ($exceptId !== "" && isset($worker["id"]) && $worker["id"] === $exceptId) continue;
+        $phase = isset($worker["phase"]) ? $worker["phase"] : "";
+        if ($phase === "running" || $phase === "waiting") return true;
+    }
+    return false;
+}
+
+function botdash_work_status_derive_display($title, $icon, $trailing, $tone, $othersRunning, $step, $status, $env, $owner, $checked, $nextLabel, $nextValue, $done, $total, $showBar) {
+    $tint = botdash_work_status_tint_for($tone, $othersRunning);
+    $quiet = ($tone === "red" || $tone === "yellow") ? $tint : "#8E8E93";
+    $progress = null;
+    if ($showBar && $total > 0) $progress = array("steps" => $total, "step" => $done);
+    return array(
+        "title" => $title,
+        "icon" => $icon,
+        "tint" => $tint,
+        "trailing" => $trailing,
+        "metrics" => array(
+            array("label" => "작업", "value" => $step, "color" => $tint),
+            array("label" => "상태", "value" => $status, "color" => $tint),
+            array("label" => "실행 환경", "value" => $env, "color" => $quiet),
+            array("label" => "담당", "value" => $owner, "color" => $quiet),
+            array("label" => "상태 확인", "value" => $checked, "color" => $quiet),
+            array("label" => $nextLabel, "value" => $nextValue, "color" => $quiet)
+        ),
+        "progress" => $progress
+    );
+}
+
+function botdash_work_status_focus_display($storedWorker, $parentDisplay, $stored, $checkedText, $link, $publicWorker, $workers) {
+    if ($link !== "live") return $parentDisplay;
+    if (isset($storedWorker["display"]) && is_array($storedWorker["display"])) return $storedWorker["display"];
+    $tone = $publicWorker["tone"];
+    $showBar = $publicWorker["total"] > 0 && in_array($publicWorker["phase"], array("running", "waiting", "attention", "error"), true);
+    $trailing = $showBar ? ($publicWorker["done"] . "/" . $publicWorker["total"]) : "";
+    if ($trailing === "") {
+        if ($publicWorker["phase"] === "scheduled") $trailing = "예정";
+        else if ($publicWorker["phase"] === "idle") $trailing = "유휴";
+        else if ($publicWorker["phase"] === "done") $trailing = "마감";
+    }
+    $icon = $publicWorker["kind"];
+    if ($publicWorker["phase"] === "scheduled" || $publicWorker["phase"] === "idle" || $publicWorker["phase"] === "done") $icon = "clock";
+    list($nextLabel, $nextValue) = botdash_work_status_next_cell($stored, $stored["phase"]);
+    $except = isset($publicWorker["id"]) ? $publicWorker["id"] : "";
+    return botdash_work_status_derive_display(
+        $stored["title"],
+        $icon,
+        $trailing,
+        $tone,
+        botdash_work_status_others_running($workers, $except),
+        $publicWorker["step"],
+        $publicWorker["label"],
+        botdash_work_status_show($stored["env"]),
+        botdash_work_status_show($stored["owner"]),
+        $checkedText,
+        $nextLabel,
+        $nextValue,
+        $publicWorker["done"],
+        $publicWorker["total"],
+        $showBar
+    );
 }
 
 function botdash_work_status_public_workers($workers) {
@@ -513,6 +705,35 @@ function botdash_work_status_public($path, $now) {
     $link = "live";
     if ($delayed) $link = "delayed";
     else if ($starting) $link = "starting";
+    $checkedText = botdash_work_status_hhmm($checked);
+    $fractionText = $showFraction ? ($stored["done"] . "/" . $stored["total"]) : $button;
+    list($nextLabel, $nextValue) = botdash_work_status_next_cell($stored, $phase);
+    $sent = !$delayed && !$starting && isset($stored["display"]) && is_array($stored["display"]);
+    if ($sent) {
+        $display = $stored["display"];
+    } else {
+        $display = botdash_work_status_derive_display(
+            $title,
+            $icon,
+            $fractionText,
+            $tone,
+            botdash_work_status_others_running($workers, ""),
+            $step,
+            $label,
+            botdash_work_status_show($stored["env"]),
+            botdash_work_status_show($stored["owner"]),
+            $checkedText,
+            $nextLabel,
+            $nextValue,
+            $showFraction ? $stored["done"] : 0,
+            $showFraction ? $stored["total"] : 0,
+            $showFraction && $stored["total"] > 0
+        );
+    }
+    foreach ($workers as $index => $worker) {
+        $source = isset($stored["workers"][$index]) ? $stored["workers"][$index] : array();
+        $workers[$index]["display"] = botdash_work_status_focus_display($source, $display, $stored, $checkedText, $link, $worker, $workers);
+    }
     return array(
         "ok" => true,
         "link" => $link,
@@ -523,6 +744,7 @@ function botdash_work_status_public($path, $now) {
         "fraction" => $showFraction ? ($stored["done"] . "/" . $stored["total"]) : "",
         "note" => "",
         "rows" => $rows,
+        "display" => $display,
         "done" => $showFraction ? $stored["done"] : 0,
         "total" => $showFraction ? $stored["total"] : 0,
         "showBar" => $showFraction && $stored["total"] > 0,
