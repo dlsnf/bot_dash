@@ -1,0 +1,16 @@
+# 이 유닛은 저장소의 안내문이다. 서버에 자동으로 설치하지 않는다.
+# 확정 파일을 바꾸는 계정은 root 도, 사이트 관리 계정도 아니다.
+
+[Unit]
+Description=Validate bot_dash work status and install the confirmed file
+[Service]
+Type=oneshot
+User=botdash-apply
+Group=botdash-xfer
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/bot_dash/confirmed
+ReadOnlyPaths=/var/lib/bot_dash/sftp/incoming
+ExecStart=/usr/bin/php /var/www/html/bot_dash/bin/work_status_accept.php --inbox-root /var/lib/bot_dash/sftp/incoming --incoming /var/lib/bot_dash/sftp/incoming/work_status.json --confirmed /var/lib/bot_dash/confirmed/work_status.json --expect-user botdash-status

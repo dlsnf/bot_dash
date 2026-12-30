@@ -5399,6 +5399,8 @@
     state.accountPrefsReady = false;
     loadPrefs();
     bindDashboard();
+    // 업무 현황은 로그인된 대시보드에서만 연다. 방문자 갱신 간격과는 별개다.
+    if (window.BotDashWorkStatus) window.BotDashWorkStatus.start();
     paintShellPlaceholders();
     loadAndRender();
     startCountWatch();

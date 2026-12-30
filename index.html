@@ -50,7 +50,7 @@
     })();
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
-  <link rel="stylesheet" href="css/style.css?v=72">
+  <link rel="stylesheet" href="css/style.css?v=74">
 </head>
 <body data-page="dashboard" class="is-booting">
   <a class="skip" href="#cards">캐릭터 목록으로 건너뛰기</a>
@@ -201,7 +201,24 @@
           <button type="button" id="countReload" class="tab-reload" aria-label="데이터 다시 불러오기">
             <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
           </button>
+          <button type="button" id="workStatusToggle" class="work-status-toggle is-gray" aria-expanded="false" aria-controls="workStatusPanel" aria-label="업무 현황, 연동 대기">
+            <i class="fa-solid fa-plug" aria-hidden="true"></i>
+            <span class="work-status-count">대기</span>
+          </button>
         </div>
+      </div>
+      <div id="workStatusPanel" class="work-status-panel" hidden>
+        <article class="work-status-card is-gray" aria-live="polite" aria-label="업무 현황">
+          <div class="work-status-head">
+            <i class="work-status-mark fa-solid fa-plug" aria-hidden="true"></i>
+            <h2 class="work-status-title">연동 대기</h2>
+            <span class="work-status-fraction" hidden></span>
+          </div>
+          <p class="work-status-note">맥미니에서 상태 파일이 도착하면 여기에 표시됩니다.</p>
+          <div class="work-status-grid" hidden></div>
+          <div class="work-status-bar" role="progressbar" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" hidden></div>
+          <ol class="work-status-workers" hidden></ol>
+        </article>
       </div>
       <p id="statErrors" class="metric-sub tab-errors" hidden></p>
       <p id="resultInfo" class="sr-only" aria-live="polite"></p>
@@ -342,6 +359,7 @@
   <script src="js/reel.js"></script>
   <script src="js/chart.js?v=31"></script>
   <script src="js/login.js?v=2"></script>
-  <script src="js/app.js?v=71"></script>
+  <script src="js/work-status.js?v=1"></script>
+  <script src="js/app.js?v=72"></script>
 </body>
 </html>

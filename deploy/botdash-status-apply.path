@@ -1,0 +1,9 @@
+# incoming 이 바뀌면 검증 유닛을 한 번 돌린다. 서버에 자동으로 설치하지 않는다.
+
+[Unit]
+Description=Watch the bot_dash work status inbox
+[Path]
+PathChanged=/var/lib/bot_dash/sftp/incoming
+Unit=botdash-status-apply.service
+[Install]
+WantedBy=multi-user.target

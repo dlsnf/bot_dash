@@ -14,6 +14,8 @@
   RewriteEngine On
   # data 는 PHP가 디스크로 읽는다. 브라우저 주소로는 열지 않는다.
   RewriteRule ^data(?:/|$) - [F,L]
+  RewriteRule ^bin(?:/|$) - [F,L]
+  RewriteRule ^deploy(?:/|$) - [F,L]
   RewriteRule ^characters/.+\.md$ - [F,L,NC]
   RewriteRule ^characters/.+\.(php|phtml|html?|js|css|json|log)$ - [F,L]
 </IfModule>

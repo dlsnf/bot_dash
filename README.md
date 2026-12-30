@@ -8,6 +8,7 @@
 - 블로그별 공개 프로필과 게시물 통계 조회
 - 방문자 통계 그래프, 이번 달 글·댓글 그래프, JSON 내보내기
 - 서버 세션 로그인 뒤의 카드 화면
+- 맥미니 업무 현황. 로그인한 뒤에만 읽고, 공개 입력 주소는 없다
 
 오늘 글 없음은 집계하는 블로그가 있고, 그 블로그의 오늘 글 수를 모두 읽었을 때만 합이 0인 캐릭터입니다. 블로그가 없거나 아직 못 읽은 칸은 이 필터에 넣지 않습니다.
 
@@ -142,6 +143,75 @@ crontab -l
 ```
 
 선택적으로 `data/stats.json`에서 방문자 등 통계를 관리할 수 있습니다.
+
+## 업무 현황
+
+캐릭터·통계 탭 오른쪽의 업무 현황은 맥미니의 실제 작업 상태를 보여 준다. 방문자 수나 발행 글로 상태를 만들지 않는다. 상태 파일이 없거나 검사에 떨어지면 화면은 `연동 대기`다. 예시 JSON을 확정 파일에 넣어 운영 상태처럼 보이게 하지 않는다.
+
+브라우저는 로그인 세션으로 `GET /bot_dash/work_status.php`만 호출한다. 공개 쓰기 API는 없다. JSON 파일을 웹 주소로 열지 않는다. 응답에는 인증값, Notify 기기 ID, 토큰, 연락처, 비밀번호, 서버 안 파일 경로를 넣지 않는다.
+
+맥미니는 작업 상태가 바뀔 때 아래 JSON을 보내고, 상태가 그대로면 60초마다 heartbeat만 보낸다. heartbeat는 순번과 서버 수신 시각만 바꾸고 `checkedAt`은 그대로 둔다. `checkedAt`은 실제로 작업을 확인한 시각이다. 12분 이상 지나면 화면은 `상태 확인 지연`이다. 수신이 3분 이상 끊겨도 같다. 예정 시각이 지났는데 시작이 확인되지 않으면 `시작 확인 중`이다.
+
+형식 예시다. 운영 상태가 아니다.
+
+```json
+{
+  "version": 1,
+  "seq": 12,
+  "heartbeat": false,
+  "workId": "draft-morning",
+  "title": "원고 수정",
+  "step": "네이버 공개·색인",
+  "kind": "draft",
+  "phase": "running",
+  "done": 9,
+  "total": 16,
+  "env": "Mac mini",
+  "owner": "내부 작업봇",
+  "checkedAt": "2026-12-30T08:32:00+09:00",
+  "startAt": "09:00",
+  "nextTitle": "체험단",
+  "nextAt": "18:00",
+  "dayIndex": 8,
+  "dayTotal": 9,
+  "awaiting": 0,
+  "workers": []
+}
+```
+
+`kind`는 `research`, `draft`, `photo`, `review`, `comment`, `apply`, `other`다. `phase`는 `running`, `waiting`, `attention`, `error`, `scheduled`, `idle`, `done`이다. 시각은 초까지 있고 시간대를 붙인다. `startAt`과 `nextAt`은 `HH:MM`이다. 허용한 키 외의 필드, 16KiB를 넘는 파일, 이전 순번, 심볼릭 링크는 거절하고 기존 확정 파일은 그대로 둔다.
+
+맥미니에서 보내는 방법이다. 개인키는 맥미니의 송신 프로세스만 읽고, 저장소나 채팅이나 웹 경로에 복사하지 않는다.
+
+```bash
+ssh-keygen -t ed25519 -f "$HOME/.ssh/botdash_status" -C botdash-status
+sftp -i "$HOME/.ssh/botdash_status" -o IdentitiesOnly=yes botdash-status@SERVER
+put work_status.json.upload work_status.json.upload
+rename work_status.json.upload work_status.json
+```
+
+`SERVER`는 운영 서버 주소다. 임시 이름으로 올린 뒤 `work_status.json`으로 바꾼다. Notify로 보내던 알림은 그대로 두고, 같은 시점에 이 파일도 보낸다.
+
+서버 계정과 공개키 등록은 승인한 뒤에 직접 한다. 아래 파일은 안내문이다. 설치 명령이 기존 SSH 설정을 바꾸거나 기존 계정 권한을 넓히지 않는다. root나 일반 관리 계정으로 받지 않는다. 수신 계정은 internal-sftp 만 실행한다. SELinux는 끄지 않는다. enforcing을 유지하고 permissive나 disabled로 바꾸지 않는다.
+
+- 수신 계정 `botdash-status`. 쉘은 `/usr/sbin/nologin`. 비밀번호 로그인은 끈다.
+- 검증 계정 `botdash-apply`. 둘 다 그룹 `botdash-xfer`에만 둔다.
+- 공개키는 `/var/lib/bot_dash/keys/authorized_keys`에만 둔다. 수신 디렉터리 안에 두지 않는다.
+- chroot는 `/var/lib/bot_dash/sftp`이고 root 소유, 쓰기 불가다. 수신 디렉터리는 그 안의 `incoming`이다.
+- `deploy/sshd-botdash-status.conf`의 Match만 `sshd_config.d`에 복사한다. 본문 설정 파일 전체를 교체하지 않는다.
+- 확정 파일은 `/var/lib/bot_dash/confirmed/work_status.json`이다. 웹 PHP 계정은 읽기만 한다.
+- `deploy/botdash-status-apply.service`와 `.path`를 승인한 뒤에 설치한다. 검증은 `bin/work_status_accept.php`만 실행한다.
+
+```bash
+sudo install -d -o root -g root -m 755 /var/lib/bot_dash /var/lib/bot_dash/sftp /var/lib/bot_dash/keys
+sudo install -d -o botdash-status -g botdash-xfer -m 2770 /var/lib/bot_dash/sftp/incoming
+sudo install -d -o botdash-apply -g apache -m 2750 /var/lib/bot_dash/confirmed
+sudo install -o root -g root -m 644 /dev/null /var/lib/bot_dash/keys/authorized_keys
+```
+
+공개키 한 줄을 `authorized_keys`에 넣는다. 확정 디렉터리 문맥은 `httpd_sys_content_t`로 두고 `restorecon`한다. `httpd_sys_rw_content_t`로 쓰지 않는다. 수신 디렉터리는 웹이 읽지 않는다. 상태 파일은 git에 넣지 않는다.
+
+화면은 처음 열 때와 탭으로 돌아올 때 바로 읽고, 보이는 동안 10초마다 상태 API만 다시 읽는다. 백그라운드 탭에서는 멈춘다. 같은 상태면 다시 그리지 않는다. 작업봇이 둘 이상이면 펼친 카드에서 8초마다 순환하고, 오류나 답변 대기는 넘기지 않는다.
 
 ## 기술 구성
 
