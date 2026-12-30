@@ -554,9 +554,9 @@ html.can-pull-refresh body { overscroll-behavior-y: none; }
 }
 
 .view-tabs button[aria-selected="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: rgba(82, 102, 235, 0.16);
+  border-color: rgba(82, 102, 235, 0.38);
+  color: var(--fg);
 }
 
 .tab-count { font-variant-numeric: tabular-nums; }
