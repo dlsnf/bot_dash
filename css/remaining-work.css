@@ -26,19 +26,14 @@
 .remaining-work-card.is-expanded .remaining-work-label{font-size:11px}
 .remaining-work-card.is-expanded .remaining-work-count{font-size:12px}
 @media(max-width:767px){
- /* Keep both cards together under the measured header. Tabs scroll with the page. */
- .work-panels{
-   display:grid;grid-template-columns:minmax(0,1fr);gap:8px;
-   position:sticky;top:calc(var(--topbar-h,0px) - 1px);z-index:15;
-   margin-top:-1px;padding:13px 0 12px;background:rgba(7,7,15,.94);
+ /* Only the current card inherits sticky positioning from style.css. */
+ .work-status-sticky{
+   padding-bottom:8px;
    max-height:calc(100vh - var(--topbar-h,0px) - 48px);
    max-height:calc(100svh - var(--topbar-h,0px) - 48px);
    overflow-y:auto;box-sizing:border-box;
  }
- .work-panels .work-status-sticky{
-   position:static;margin:0;padding:0;background:none;backdrop-filter:none;
- }
- .remaining-work-card{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ .remaining-work-card{margin-bottom:12px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
  .remaining-work-head{gap:5px}
  .remaining-work-summary{white-space:nowrap}
  .remaining-work-line{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}

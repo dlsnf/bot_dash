@@ -143,24 +143,28 @@ for(const [width,height] of [[320,568],[375,812],[390,844],[430,932]]){
    return {scroll:scrollY,header:header.bottom,current:now.top,gap:overview.top-now.bottom,overview:overview.top,tabs:rect(".view-side").top,overflow,width:document.documentElement.scrollWidth};
  },y);
  for(const expanded of [false,true]){
-   if(expanded)await page.locator(".remaining-work-head").click();
+   if(expanded){
+     await measure(0);
+     await page.locator(".remaining-work-head").click();
+   }
    const start=await measure(0);
-   eq(start.overflow,[]);eq(start.width,width);
+   eq(start.scroll,0);eq(start.gap,8);eq(start.overflow,[]);eq(start.width,width);
    eq(await page.locator(".remaining-work-row:visible").count(),expanded?6:2);
    eq(await page.locator(".remaining-work-count:visible").evaluateAll(nodes=>nodes.every(n=>n.offsetHeight<=Math.ceil(parseFloat(getComputedStyle(n).lineHeight)))),true);
-   if(!expanded)await page.screenshot({path:path.join(out,"dashboard-"+width+"-start.png")});
+   await page.screenshot({path:path.join(out,"dashboard-"+width+(expanded?"-open":"-start")+".png")});
    const mid=await measure(400),end=await measure(960);
    console.log(width,expanded?"open":"closed",JSON.stringify([start,mid,end]));
+   eq(mid.scroll,400);eq(end.scroll,960);
    for(const m of [mid,end]){
-     eq(Math.abs(m.current-m.header-12)<1,true);eq(m.gap,8);eq(m.overflow,[]);
+     eq(Math.abs(m.current-m.header-12)<1,true);eq(m.current,start.current);eq(m.overflow,[]);
+     eq(m.overview,start.overview-m.scroll);eq(m.tabs,start.tabs-m.scroll);
    }
-   eq(end.scroll,960);eq(mid.current,end.current);eq(mid.overview,end.overview);eq(end.tabs<mid.tabs,true);
-   await page.screenshot({path:path.join(out,"dashboard-"+width+(expanded?"-open":"-scroll")+".png")});
+   await page.screenshot({path:path.join(out,"dashboard-"+width+(expanded?"-open-scroll":"-scroll")+".png")});
  }
  await page.locator(".work-status-head").click();
- const both=await measure(600);
+ const bothStart=await measure(0),both=await measure(600);
  eq(await page.locator(".remaining-work-row").filter({hasText:"글 발행"}).locator(".remaining-work-count").textContent(),"보류 12건");
- eq(both.gap,8);eq(both.overflow,[]);
+ eq(bothStart.gap,8);eq(both.current,bothStart.current);eq(both.overview,bothStart.overview-600);eq(both.overflow,[]);
  eq(await page.locator(".work-status-head").getAttribute("aria-expanded"),"true");
  eq(errors,[]);
  await page.close();
