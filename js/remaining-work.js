@@ -29,10 +29,17 @@
     if(raw.currentCategory&&!([...byId.values()].some(t=>t.category===raw.currentCategory&&["running","waiting"].includes(t.status))))throw Error("current category not active");
     return {version:1,scope:raw.scope,revision:raw.revision,currentCategory:raw.currentCategory,queue:raw.queue.slice(),coverage,tasks:[...byId.values()].sort((a,b)=>a.id.localeCompare(b.id))};
   }
-  function createStore(){
+  // A fresh heartbeat can still carry yesterday's queue. Undated scopes remain valid.
+  const seoulDay=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  function createStore(today=seoulDay){
+    function expired(snapshot){
+      const date=/(?:^|[^0-9])(\d{4}-\d{2}-\d{2})(?![0-9])/.exec(snapshot.scope);
+      return date&&date[1]<today();
+    }
     let state=null;
     return {accept(raw){
       let next; try{ next=normalize(raw) }catch(e){return {ok:false,error:e.message}}
+      if(expired(next))return {ok:false,stale:true,error:"expired scope"};
       if(state&&next.scope===state.scope){
         if(next.revision<state.revision)return {ok:true,changed:false,stale:true};
         const map=new Map(next.tasks.map(t=>[t.id,t]));
@@ -54,7 +61,7 @@
         }
       }
       state=next;return {ok:true,changed:true};
-    },current:()=>state};
+    },current:()=>state&&!expired(state)?state:null};
   }
   // The sender puts the scheduled HH:MM at the start of planned titles.
   function plannedLabel(active){
@@ -69,32 +76,34 @@
     return common?common+" 예정":"예정";
   }
   function summarize(snapshot){
-    let rows=C.map(([id,label])=>{
+    // Coverage includes categories without visible tasks.
+    const uncertain=IDS.filter(id=>!snapshot||snapshot.coverage[id]!=="known").length;
+    let rows=C.flatMap(([id,label])=>{
       const coverage=snapshot?snapshot.coverage[id]:"unknown";
       const all=snapshot?snapshot.tasks.filter(t=>t.category===id):[];
       const done=all.filter(t=>t.status==="completed").length, held=all.filter(t=>t.status==="held").length;
       const tasks=all.filter(t=>t.status!=="completed"), active=tasks.filter(t=>t.status!=="held");
+      if(!tasks.length)return [];
       const total=done+active.length;
       const counts=ORDER.map(status=>({status,label:S[status][0],color:S[status][1],count:tasks.filter(t=>t.status===status).length})).filter(x=>x.count);
       const started=active.some(t=>["running","waiting","error","answer_blocked","answer_parallel"].includes(t.status));
       const ordinal=Math.min(total,done+(started?1:0));
-      const complete=coverage==="known"&&tasks.length===0;
       const uncertain=coverage!=="known";
-      const heldOnly=!total&&held>0;
-      const ratio=heldOnly?"보류 "+held+"건":uncertain&&!total?"미확인":ordinal+"/"+total;
+      const heldOnly=!active.length;
+      const ratio=heldOnly?"보류 "+held+"건":ordinal+"/"+total;
       const current=counts.filter(x=>x.status!=="held"&&x.status!=="planned");
       const primary=current.length===1?current[0]:!current.length?counts.find(x=>x.status==="planned"||x.status==="held"):null;
-      const ending=heldOnly?"":complete?"완료":!active.length&&held?"보류":primary?.status==="planned"?plannedLabel(active):primary?primary.label:active.length?"복합 상태":"";
+      const ending=heldOnly?"":primary?.status==="planned"?plannedLabel(active):primary?primary.label:active.length?"복합 상태":"";
       const isCurrent=!!(snapshot&&snapshot.currentCategory===id&&active.some(t=>["running","waiting"].includes(t.status)));
       const color=isCurrent?S.running[1]:NEUTRAL;
       const visibleCounts=counts.map(x=>({...x,displayColor:isCurrent&&["running","waiting"].includes(x.status)?x.color:NEUTRAL}));
-      return {id,label,coverage,done,held,total,ordinal,ratio,ending,color,isCurrent,tasks,counts:visibleCounts,complete,uncertain,remaining:active.length};
+      return {id,label,coverage,done,held,total,ordinal,ratio,ending,color,isCurrent,tasks,counts:visibleCounts,complete:false,uncertain,remaining:active.length};
     });
     const queue=snapshot?snapshot.queue:IDS;
     const rank=row=>snapshot&&snapshot.currentCategory===row.id?0:row.tasks.some(t=>["running","waiting"].includes(t.status))?1:row.tasks.some(t=>["planned","error","answer_blocked","answer_parallel"].includes(t.status))?2:3;
     rows.sort((a,b)=>rank(a)-rank(b)||queue.indexOf(a.id)-queue.indexOf(b.id));
     rows=rows.map((row,index)=>({...row,label:(index+1)+". "+row.label}));
-    const observed=rows.reduce((n,x)=>n+x.remaining,0), held=rows.reduce((n,x)=>n+x.held,0), uncertain=rows.filter(x=>x.uncertain).length;
+    const observed=rows.reduce((n,x)=>n+x.remaining,0), held=rows.reduce((n,x)=>n+x.held,0);
     return {rows,observed,held,uncertain,complete:!uncertain&&!observed&&!held};
   }
   const store=createStore();
@@ -109,15 +118,14 @@
       const number=el("span","remaining-work-number",row.ratio);number.style.color=row.color;value.append(number);
       if((!row.uncertain||row.total)&&row.ending){const state=el("span","remaining-work-state"," · "+row.ending);state.style.color=row.isCurrent&&["진행 중","간격 대기"].includes(row.ending)?row.color:NEUTRAL;value.append(state);}
       const label=el("span","remaining-work-label",row.label);label.title=row.label;
-      if(row.uncertain&&row.total){
+      if(row.uncertain&&row.remaining){
         value.title="확인된 "+row.total+"건 중 완료 "+row.done+"건 · 전체 미확인";
         value.setAttribute("role","group");
         value.setAttribute("aria-label",value.title);
       }else value.title=value.textContent;
       line.append(label,value);item.append(line);
       const bits=el("div","remaining-work-breakdown");
-      if(!row.complete&&row.done)bits.append(el("span","remaining-work-bit","완료 "+row.done));
-      if(row.total)row.counts.forEach(x=>{const b=el("span","remaining-work-bit",x.label+" "+x.count);b.style.color=x.displayColor;bits.append(b)});
+      if(row.remaining)row.counts.forEach(x=>{const b=el("span","remaining-work-bit",x.label+" "+x.count);b.style.color=x.displayColor;bits.append(b)});
       if(row.uncertain&&row.coverage==="partial")bits.append(el("span","remaining-work-bit is-unknown","전체 미확인"));
       if(bits.children.length)item.append(bits);
       list.append(item);
@@ -131,6 +139,9 @@
   if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>{
     const panel=document.getElementById("remainingWorkPanel");
     if(panel){
+      document.addEventListener("visibilitychange",()=>{
+        if(!document.hidden&&!store.current())render("전체 업무 데이터 미확인",true);
+      });
       const button=panel.querySelector(".remaining-work-head");
       button.addEventListener("click",()=>{
         const open=panel.classList.toggle("is-expanded");

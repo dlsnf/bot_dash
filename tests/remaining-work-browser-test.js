@@ -75,7 +75,7 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  eq(await page.locator(".remaining-work-details").count(),0);
  eq(await page.locator(".remaining-work-task").count(),0);
- eq(await page.locator(".remaining-work-breakdown").first().textContent(),"완료 3진행 중 1예정 1");
+ eq(await page.locator(".remaining-work-breakdown").first().textContent(),"진행 중 1예정 1");
  eq(await page.locator(".remaining-work-list").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
  eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.screenshot({path:path.join(out,name+"-detail.png"),fullPage:true});
@@ -88,20 +88,20 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  eq(await page.locator(".remaining-work-count").nth(2).getAttribute("aria-label"),"확인된 5건 중 완료 3건 · 전체 미확인");
  eq(await page.locator(".remaining-work-count").first().textContent(),"5/5 · 진행 중");
  eq(await page.locator(".remaining-work-details").count(),0);
- eq(await page.locator(".remaining-work-breakdown").first().textContent(),"완료 4진행 중 1");
+ eq(await page.locator(".remaining-work-breakdown").first().textContent(),"진행 중 1");
  await page.evaluate(data=>BotDashRemainingWork.accept(data),advanced);
- eq(await page.locator(".remaining-work-breakdown").first().textContent(),"완료 4진행 중 1");
+ eq(await page.locator(".remaining-work-breakdown").first().textContent(),"진행 중 1");
  await page.evaluate(data=>BotDashRemainingWork.accept(data),complete);
  eq(await page.locator(".remaining-work-summary").textContent(),"전체 완료");
- eq(await page.locator(".remaining-work-row").filter({hasText:"글 발행"}).locator(".remaining-work-count").textContent(),"5/5 · 완료");
+ eq(await page.locator(".remaining-work-row").count(),0);
  eq(await page.locator(".remaining-work-details").count(),0);
  await page.evaluate(()=>BotDashRemainingWork.accept(null));
  eq(await page.locator(".remaining-work-summary").textContent(),"전체 미확인");
- eq(await page.locator(".remaining-work-count").first().textContent(),"미확인");
+ eq(await page.locator(".remaining-work-row").count(),0);
  await page.evaluate(data=>BotDashRemainingWork.accept(data),complete);
  eq(await page.locator(".remaining-work-summary").textContent(),"전체 완료");
  await page.locator(".remaining-work-head").click();
- eq(await page.locator(".remaining-work-row:visible").count(),2);
+ eq(await page.locator(".remaining-work-row:visible").count(),0);
  eq(await page.locator(".remaining-work-note").count(),0);
  eq(errors,[]);
  await page.close();
@@ -119,21 +119,24 @@ for(const [width,height] of [[320,568],[375,812],[390,844],[430,932]]){
  const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
  const errors=[];
  page.on("pageerror",e=>errors.push(String(e)));
+ let response={...mobileStatus,remainingWork:{...mobileSnapshot,scope:"2026-12-31-confirmed-queue"}};
+ await page.clock.setFixedTime(new Date("2026-12-31T23:59:59+09:00"));
  await page.route("**/*",route=>{
    const url=new URL(route.request().url());
    if(url.hostname!=="dashboard.test")return route.abort();
    const file=url.pathname.slice(1);
    if(file==="index.html"||/^(js|css)\/[\w-]+\.(js|css)$/.test(file))
      return route.fulfill({path:path.join(root,file==="js/config.js"?"js/config.example.js":file)});
-   return route.fulfill({json:file==="work_status.php"?mobileStatus:url.searchParams.has("list")?[]:{ok:true,posts:[]}});
+   return route.fulfill({json:file==="work_status.php"?response:url.searchParams.has("list")?[]:{ok:true,posts:[]}});
  });
  await page.goto("https://dashboard.test/index.html");
  await page.locator(".remaining-work-row").first().waitFor({timeout:5000});
  // Give the empty character list enough height to exercise the sticky boundary.
  await page.evaluate(()=>{document.querySelector("#content > .wrap").style.minHeight="2400px"});
  eq(await page.locator(".remaining-work-count").first().textContent(),"28/29 · 간격 대기");
- eq(await page.locator(".remaining-work-count").nth(1).textContent(),"3/3");
+ eq(await page.locator(".remaining-work-count").nth(1).textContent(),"보류 12건");
  eq(await page.locator(".remaining-work-summary").textContent(),"확인 2건 · 전체 미확인 · 보류 12");
+ eq(await page.locator(".remaining-work-label").allTextContents(),["1. 체험단 선정 확인","2. 글 발행"]);
  const measure=async y=>page.evaluate(async y=>{
    window.scrollTo({top:y,behavior:"instant"});
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -149,7 +152,7 @@ for(const [width,height] of [[320,568],[375,812],[390,844],[430,932]]){
    }
    const start=await measure(0);
    eq(start.scroll,0);eq(start.gap,8);eq(start.overflow,[]);eq(start.width,width);
-   eq(await page.locator(".remaining-work-row:visible").count(),expanded?6:2);
+   eq(await page.locator(".remaining-work-row:visible").count(),2);
    eq(await page.locator(".remaining-work-count:visible").evaluateAll(nodes=>nodes.every(n=>n.offsetHeight<=Math.ceil(parseFloat(getComputedStyle(n).lineHeight)))),true);
    await page.screenshot({path:path.join(out,"dashboard-"+width+(expanded?"-open":"-start")+".png")});
    const mid=await measure(400),end=await measure(960);
@@ -166,6 +169,16 @@ for(const [width,height] of [[320,568],[375,812],[390,844],[430,932]]){
  eq(await page.locator(".remaining-work-row").filter({hasText:"글 발행"}).locator(".remaining-work-count").textContent(),"보류 12건");
  eq(bothStart.gap,8);eq(both.current,bothStart.current);eq(both.overview,bothStart.overview-600);eq(both.overflow,[]);
  eq(await page.locator(".work-status-head").getAttribute("aria-expanded"),"true");
+ // A live status heartbeat must not revive the previous day's queue.
+ await page.clock.setFixedTime(new Date("2027-01-01T00:00:01+09:00"));
+ await page.reload();
+ await page.waitForFunction(()=>document.querySelector(".remaining-work-summary").title.includes("검증 실패"),null,{timeout:5000});
+ eq(await page.locator(".remaining-work-row").count(),0);
+ eq(await page.locator(".remaining-work-summary").textContent(),"전체 미확인");
+ response={...mobileStatus,remainingWork:{...complete,scope:"2027-01-01-confirmed-queue"}};
+ await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+ await page.getByText("전체 완료",{exact:true}).waitFor({timeout:5000});
+ eq(await page.locator(".remaining-work-row").count(),0);
  eq(errors,[]);
  await page.close();
 }
