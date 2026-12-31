@@ -29,18 +29,18 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
  await page.setContent(html,{waitUntil:"load"});
  await page.locator("#remainingWorkPanel .remaining-work-row").first().waitFor();
- await page.waitForFunction(()=>document.querySelector(".remaining-work-count")?.textContent==="4/5 진행 중");
+ await page.waitForFunction(()=>document.querySelector(".remaining-work-count")?.textContent==="4/5 · 진행 중");
  eq(await page.locator(".remaining-work-row").count(),6);
  eq(await page.locator(".remaining-work-row:visible").count(),2);
  eq(await page.locator(".remaining-work-note").count(),0);
  eq(await page.locator(".work-status-title").textContent(),"테스트 · 이다영 글 발행");
  eq(await page.locator(".work-status-fraction").textContent(),"4/5");
- eq(await page.locator(".remaining-work-count").first().textContent(),"4/5 진행 중");
+ eq(await page.locator(".remaining-work-count").first().textContent(),"4/5 · 진행 중");
  eq(await page.locator(".remaining-work-label").first().textContent(),"1. 글 발행");
  eq(await page.locator(".remaining-work-number").first().evaluate(el=>getComputedStyle(el).color),"rgb(48, 209, 88)");
  eq(await page.locator(".remaining-work-number").nth(1).evaluate(el=>getComputedStyle(el).color),"rgb(174, 174, 178)");
- eq(await page.locator(".remaining-work-count").nth(1).textContent(),"0/1 예정");
- eq(await page.locator(".remaining-work-count").nth(2).textContent(),"부분 3/5 예정");
+ eq(await page.locator(".remaining-work-count").nth(1).textContent(),"0/1 · 예정");
+ eq(await page.locator(".remaining-work-count").nth(2).textContent(),"3/5 · 예정");
  eq(await page.locator(".remaining-work-count").nth(5).textContent(),"미확인");
  eq(await page.locator(".remaining-work-bit").allTextContents().then(x=>x.includes("답변 대기·작업 중 1")),true);
  const currentBox=await page.locator("#workStatusPanel").boundingBox(), remainingBox=await page.locator("#remainingWorkPanel").boundingBox();
@@ -80,15 +80,20 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.screenshot({path:path.join(out,name+"-detail.png"),fullPage:true});
  const advanced=snapshot(2,fixture.tasks.map(t=>t.id==="p1"?{...t,status:"completed"}:t.id==="p2"?{...t,status:"running"}:t),{coverage:fixture.coverage,currentCategory:"publish",queue});
+ for(const task of advanced.tasks){
+   if(task.category==="selection"&&task.status==="planned")task.title="15:00 발표 결과 후속 확인";
+ }
  await page.evaluate(data=>BotDashRemainingWork.accept(data),advanced);
- eq(await page.locator(".remaining-work-count").first().textContent(),"5/5 진행 중");
+ eq(await page.locator(".remaining-work-count").nth(2).textContent(),"3/5 · 15시 예정");
+ eq(await page.locator(".remaining-work-count").nth(2).getAttribute("aria-label"),"확인된 5건 중 완료 3건 · 전체 미확인");
+ eq(await page.locator(".remaining-work-count").first().textContent(),"5/5 · 진행 중");
  eq(await page.locator(".remaining-work-details").count(),0);
  eq(await page.locator(".remaining-work-breakdown").first().textContent(),"완료 4진행 중 1");
  await page.evaluate(data=>BotDashRemainingWork.accept(data),advanced);
  eq(await page.locator(".remaining-work-breakdown").first().textContent(),"완료 4진행 중 1");
  await page.evaluate(data=>BotDashRemainingWork.accept(data),complete);
  eq(await page.locator(".remaining-work-summary").textContent(),"전체 완료");
- eq(await page.locator(".remaining-work-row").filter({hasText:"글 발행"}).locator(".remaining-work-count").textContent(),"5/5 완료");
+ eq(await page.locator(".remaining-work-row").filter({hasText:"글 발행"}).locator(".remaining-work-count").textContent(),"5/5 · 완료");
  eq(await page.locator(".remaining-work-details").count(),0);
  await page.evaluate(()=>BotDashRemainingWork.accept(null));
  eq(await page.locator(".remaining-work-summary").textContent(),"전체 미확인");

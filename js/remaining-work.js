@@ -56,6 +56,18 @@
       state=next;return {ok:true,changed:true};
     },current:()=>state};
   }
+  // The sender puts the scheduled HH:MM at the start of planned titles.
+  function plannedLabel(active){
+    let common="";
+    for(const task of active){
+      const time=/^([01]\d|2[0-3]):([0-5]\d)\s+/.exec(task.title);
+      if(!time||task.status!=="planned"||/\d{1,2}(:\d{2}|시)/.test(task.title.slice(time[0].length)))return "예정";
+      const label=time[2]==="00"?Number(time[1])+"시":time[1]+":"+time[2];
+      if(common&&common!==label)return "예정";
+      common=label;
+    }
+    return common?common+" 예정":"예정";
+  }
   function summarize(snapshot){
     let rows=C.map(([id,label])=>{
       const coverage=snapshot?snapshot.coverage[id]:"unknown";
@@ -68,10 +80,10 @@
       const ordinal=Math.min(total,done+(started?1:0));
       const complete=coverage==="known"&&tasks.length===0;
       const uncertain=coverage!=="known";
-      const ratio=uncertain?(total?"부분 "+ordinal+"/"+total:"미확인"):ordinal+"/"+total;
+      const ratio=uncertain&&!total?"미확인":ordinal+"/"+total;
       const current=counts.filter(x=>x.status!=="held"&&x.status!=="planned");
       const primary=current.length===1?current[0]:!current.length?counts.find(x=>x.status==="planned"||x.status==="held"):null;
-      const ending=complete?"완료":!active.length&&held?"보류":primary?primary.label:active.length?"복합 상태":"";
+      const ending=complete?"완료":!active.length&&held?"보류":primary?.status==="planned"?plannedLabel(active):primary?primary.label:active.length?"복합 상태":"";
       const isCurrent=!!(snapshot&&snapshot.currentCategory===id&&active.some(t=>["running","waiting"].includes(t.status)));
       const color=isCurrent?S.running[1]:NEUTRAL;
       const visibleCounts=counts.map(x=>({...x,displayColor:isCurrent&&["running","waiting"].includes(x.status)?x.color:NEUTRAL}));
@@ -94,8 +106,14 @@
     v.rows.forEach(row=>{
       const item=el("li","remaining-work-row"+(row.isCurrent?" is-current":"")), line=el("div","remaining-work-line"), value=el("span","remaining-work-count");
       const number=el("span","remaining-work-number",row.ratio);number.style.color=row.color;value.append(number);
-      if((!row.uncertain||row.total)&&row.ending){const state=el("span","remaining-work-state"," "+row.ending);state.style.color=row.isCurrent&&["진행 중","간격 대기"].includes(row.ending)?row.color:NEUTRAL;value.append(state);}
-      const label=el("span","remaining-work-label",row.label);label.title=row.label;value.title=(row.uncertain&&row.total?"확인된 부분 범위 · 전체 미확인: ":"")+value.textContent;line.append(label,value);item.append(line);
+      if((!row.uncertain||row.total)&&row.ending){const state=el("span","remaining-work-state"," · "+row.ending);state.style.color=row.isCurrent&&["진행 중","간격 대기"].includes(row.ending)?row.color:NEUTRAL;value.append(state);}
+      const label=el("span","remaining-work-label",row.label);label.title=row.label;
+      if(row.uncertain&&row.total){
+        value.title="확인된 "+row.total+"건 중 완료 "+row.done+"건 · 전체 미확인";
+        value.setAttribute("role","group");
+        value.setAttribute("aria-label",value.title);
+      }else value.title=value.textContent;
+      line.append(label,value);item.append(line);
       const bits=el("div","remaining-work-breakdown");
       if(!row.complete&&row.done)bits.append(el("span","remaining-work-bit","완료 "+row.done));
       row.counts.forEach(x=>{const b=el("span","remaining-work-bit",x.label+" "+x.count);b.style.color=x.displayColor;bits.append(b)});

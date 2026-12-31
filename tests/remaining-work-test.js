@@ -42,11 +42,11 @@ eq(f.createStore().accept(snapshot(1,tasks,{currentCategory:"publish"})).ok,fals
 eq(f.createStore().accept(snapshot(2147483648,tasks)).ok,false);
 eq(f.createStore().accept(snapshot(1,[{...tasks[0],title:"https://example.invalid"}])).ok,false);
 const partial=f.summarize(f.normalize(snapshot(1,tasks,{coverage:{...coverage,selection:"partial"}})));
-eq(partial.rows[0].ratio,"부분 4/5");eq(partial.rows[0].ending,"진행 중");eq(partial.rows[0].color,"#30D158");eq(partial.rows[0].complete,false);
+eq(partial.rows[0].ratio,"4/5");eq(partial.rows[0].ending,"진행 중");eq(partial.rows[0].color,"#30D158");eq(partial.rows[0].complete,false);
 eq(partial.uncertain,1);eq(partial.complete,false);
 const partialDone=f.summarize(f.normalize(snapshot(1,tasks.filter(t=>t.category==="selection"&&t.status==="completed"),{currentCategory:"",coverage:{...coverage,selection:"partial"}})));
 const partialRow=partialDone.rows.find(r=>r.id==="selection");
-eq(partialRow.ratio,"부분 3/3");eq(partialRow.ending,"");eq(partialRow.complete,false);eq(partialRow.color,"#AEAEB2");
+eq(partialRow.ratio,"3/3");eq(partialRow.ending,"");eq(partialRow.complete,false);eq(partialRow.color,"#AEAEB2");
 eq(v.complete,false);
 const activeView=f.summarize(f.normalize(snapshot(1,tasks)));
 eq(activeView.rows.filter(r=>r.color!=="#AEAEB2").map(r=>r.id),["selection"]);
@@ -55,5 +55,18 @@ eq(activeView.rows.slice(1).flatMap(r=>r.counts).every(x=>x.displayColor==="#AEA
 eq(activeView.rows[2].counts.find(x=>x.status==="answer_blocked").color,"#FF9F0A");
 const noCurrent=f.summarize(f.normalize(snapshot(1,tasks,{currentCategory:""})));
 eq(noCurrent.rows.every(r=>r.color==="#AEAEB2"&&r.counts.every(x=>x.displayColor==="#AEAEB2")),true);
+const selection=Array.from({length:35},(_,i)=>({
+  ...task("check"+i,"selection",i<14?"completed":i<30?"planned":"held"),
+  title:i<14||i>=30?"13:00 기존 계정 선정 결과 확인":"15:00 발표 결과 후속 확인"
+}));
+function schedule(items){
+  return f.summarize(f.normalize(snapshot(1,items,{coverage:{...coverage,selection:"partial"}}))).rows[0];
+}
+const scheduled=schedule(selection);
+eq([scheduled.ratio,scheduled.ending,scheduled.remaining,scheduled.held,scheduled.complete,scheduled.color],["14/30","15시 예정",16,5,false,"#AEAEB2"]);
+for(const title of ["13:00 다른 시간","미정","24:00 오류","15:60 오류","발표 15:00","15:00 또는 16:00 발표"]){
+  eq(schedule(selection.map((t,i)=>i===29?{...t,title}:t)).ending,"예정");
+}
+eq(schedule(selection.map(t=>({...t,title:"09:30 발표"}))).ending,"09:30 예정");
 console.log("PASS",checks,"assertions");
 module.exports={tasks,snapshot,coverage,task};
