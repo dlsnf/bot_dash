@@ -67,11 +67,11 @@
       const ordinal=Math.min(total,done+(started?1:0));
       const complete=coverage==="known"&&tasks.length===0;
       const uncertain=coverage!=="known";
-      const ratio=uncertain?(total?"확인 "+total+"건":"미확인"):ordinal+"/"+total;
+      const ratio=uncertain?(total?"부분 "+ordinal+"/"+total:"미확인"):ordinal+"/"+total;
       const current=counts.filter(x=>x.status!=="held"&&x.status!=="planned");
       const primary=current.length===1?current[0]:!current.length?counts.find(x=>x.status==="planned"||x.status==="held"):null;
-      const ending=complete?"완료":!active.length&&held?"보류":primary?primary.label:"복합 상태";
-      const color=complete?S.completed[1]:uncertain?S.unknown[1]:primary?primary.color:"#f2f2f7";
+      const ending=complete?"완료":!active.length&&held?"보류":primary?primary.label:active.length?"복합 상태":"";
+      const color=complete?S.completed[1]:uncertain&&!total?S.unknown[1]:primary?primary.color:uncertain&&!active.length?S.unknown[1]:"#f2f2f7";
       return {id,label,coverage,done,held,total,ordinal,ratio,ending,color,tasks,counts,complete,uncertain,remaining:active.length};
     });
     const queue=snapshot?snapshot.queue:IDS;
@@ -81,7 +81,7 @@
     const observed=rows.reduce((n,x)=>n+x.remaining,0), held=rows.reduce((n,x)=>n+x.held,0), uncertain=rows.filter(x=>x.uncertain).length;
     return {rows,observed,held,uncertain,complete:!uncertain&&!observed&&!held};
   }
-  const store=createStore(), expanded=new Set();
+  const store=createStore();
   function el(tag,cls,label){const n=document.createElement(tag);if(cls)n.className=cls;if(label!=null)n.textContent=label;return n}
   function render(notice, unavailable){
     const p=document.getElementById("remainingWorkPanel");if(!p)return;
@@ -89,23 +89,14 @@
     top.textContent=v.complete?"전체 완료":(v.uncertain?(v.observed?"확인 "+v.observed+"건 · 전체 미확인":"전체 미확인"):"남은 "+v.observed+"건")+(v.held?" · 보류 "+v.held:"");
     p.dataset.unavailable=unavailable?"1":"0";top.title=notice||top.textContent;p.classList.toggle("is-complete",v.complete);list.replaceChildren();
     v.rows.forEach(row=>{
-      const item=el("li","remaining-work-row"), line=el("div","remaining-work-line"), value=el("span","remaining-work-count",row.ratio+(row.complete?" 완료":!row.uncertain?" "+row.ending:""));
-      const label=el("span","remaining-work-label",row.label);label.title=row.label;value.title=value.textContent;line.append(label,value);item.append(line);
+      const item=el("li","remaining-work-row"), line=el("div","remaining-work-line"), value=el("span","remaining-work-count",row.ratio+((!row.uncertain||row.total)&&row.ending?" "+row.ending:""));
+      const label=el("span","remaining-work-label",row.label);label.title=row.label;value.title=(row.uncertain&&row.total?"확인된 부분 범위 · 전체 미확인: ":"")+value.textContent;line.append(label,value);item.append(line);
       value.style.color=row.color;
       const bits=el("div","remaining-work-breakdown");
       if(!row.complete&&row.done)bits.append(el("span","remaining-work-bit","완료 "+row.done));
       row.counts.forEach(x=>{const b=el("span","remaining-work-bit",x.label+" "+x.count);b.style.color=x.color;bits.append(b)});
       if(row.uncertain&&row.coverage==="partial")bits.append(el("span","remaining-work-bit is-unknown","전체 미확인"));
       if(bits.children.length)item.append(bits);
-      if(row.tasks.length){
-        const detail=el("details","remaining-work-details");detail.open=expanded.has(row.id);detail.append(el("summary","","캐릭터·플랫폼별 상세"));
-        const tasks=el("ul","remaining-work-tasks");
-        row.tasks.forEach(t=>{
-          const li=el("li","remaining-work-task"), status=el("span","remaining-work-task-status",S[t.status][0]);status.style.color=S[t.status][1];
-          li.append(el("span","remaining-work-task-meta",t.character+" · "+t.platform+" · "+t.kind),status,el("span","remaining-work-task-title",t.title));tasks.append(li);
-        });
-        detail.append(tasks);detail.addEventListener("toggle",()=>detail.open?expanded.add(row.id):expanded.delete(row.id));item.append(detail);
-      }
       list.append(item);
     });
   }

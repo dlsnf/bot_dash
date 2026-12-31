@@ -41,5 +41,11 @@ eq(reordered.rows[0].label,"1. 글 발행");eq(reordered.rows[1].label,"2. 체�
 eq(f.createStore().accept(snapshot(1,tasks,{currentCategory:"publish"})).ok,false);
 eq(f.createStore().accept(snapshot(2147483648,tasks)).ok,false);
 eq(f.createStore().accept(snapshot(1,[{...tasks[0],title:"https://example.invalid"}])).ok,false);
+const partial=f.summarize(f.normalize(snapshot(1,tasks,{coverage:{...coverage,selection:"partial"}})));
+eq(partial.rows[0].ratio,"부분 4/5");eq(partial.rows[0].ending,"진행 중");eq(partial.rows[0].color,"#30D158");eq(partial.rows[0].complete,false);
+eq(partial.uncertain,1);eq(partial.complete,false);
+const partialDone=f.summarize(f.normalize(snapshot(1,tasks.filter(t=>t.category==="selection"&&t.status==="completed"),{currentCategory:"",coverage:{...coverage,selection:"partial"}})));
+const partialRow=partialDone.rows.find(r=>r.id==="selection");
+eq(partialRow.ratio,"부분 3/3");eq(partialRow.ending,"");eq(partialRow.complete,false);eq(partialRow.color,"#8E8E93");
 console.log("PASS",checks,"assertions");
 module.exports={tasks,snapshot,coverage,task};
