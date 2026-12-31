@@ -239,3 +239,34 @@ sudo install -o root -g root -m 644 /dev/null /var/lib/bot_dash/keys/authorized_
 - 프로필 및 블로그 정보 조회: PHP
 - 그래프: Chart.js
 - 아이콘: Font Awesome
+
+
+### 전체 남은 업무 카드
+
+현재 업무 카드는 그대로 두고 전체 업무 요약을 데스크톱에서 그 왼쪽, 모바일에서 바로 아래에 표시한다. 기본 두 열·세 행(최대 여섯 분류), 헤더를 누르면 상태별 개수와 캐릭터·플랫폼별 상세를 확인할 수 있다. Notify! 라이브 액티비티를 추가하지 않는다. 기존 발신기는 그대로 동작하며, 전체 업무 데이터가 없거나 수신이 지연되면 미확인으로 표시한다.
+
+현재 상태와 같은 인증된 파일 전달 경로에서 최상위 선택 필드 `remainingWork`를 사용할 수 있다. 사이트를 먼저 업데이트하고 나서 발신기의 선택적 새 필드를 활성화한다. 운영 수량을 사이트가 추측하거나 만드는 것은 아니며, 송신기는 확인된 작업의 안정적인 식별자와 실제 상태를 전달해야 한다. 예시는 형식 설명용이다.
+
+```json
+{
+  "version": 1,
+  "scope": "demo-2026-12-31",
+  "revision": 3,
+  "currentCategory": "publish",
+  "queue": ["publish","comments","selection","campaign","review","revision"],
+  "coverage": {"selection":"partial","campaign":"known","review":"unknown","publish":"known","comments":"known","revision":"unknown"},
+  "tasks": [
+    {"id":"demo-publish-1","category":"publish","status":"completed","title":"예시 원고","character":"테스트 캐릭터","platform":"네이버","kind":"일상글"},
+    {"id":"demo-publish-2","category":"publish","status":"running","title":"예시 원고","character":"테스트 캐릭터","platform":"티스토리","kind":"정보글"}
+  ]
+}
+```
+
+- 여섯 분류는 `selection`(체험단 선정 확인), `campaign`(체험단 조사·신청), `review`(리뷰·정산), `publish`(글 발행), `comments`(댓글 관리), `revision`(원고 수정)이다. `queue`는 여섯 분류를 중복 없이 한 번씩 담은 실제 우선순위다. `currentCategory`는 실제 `running` 또는 `waiting` 행이 있는 현재 실행 분류를 명시하고 없으면 빈 문자열이다. 표시 순서는 현재 실행, 그 외 실제 실행, 큐의 남은 예정·질문·오류 업무, 보류·미확인·완료 순이다. 정렬하고 나서 1~6번을 부여한다.
+- `scope`와 작업 `id`는 100자 이하 영문·숫자·콜론·밑줄·하이픈이며 첫 글자는 영문·숫자다. `revision`은 같은 범위에서 1~2147483647 단조 증가 정수다. 완료는 같은 ID로 `completed`를 유지한다. 다른 업무는 별도 고유 ID를 쓴다. 정확히 같은 중복 ID는 하나로 정규화하고 충돌, 동일 revision 변경, 이전 revision, 완료 ID 재개, 완전 확인 범위의 작업 삭제는 거절한다. 새로운 고정 범위로 넘어가기 전에는 완료 ID를 제외해 분모를 줄이지 않는다.
+- 분류별 `coverage`는 `known`(전체 확인), `partial`(일부 확인), `unknown`(미확인)이다. 모르는 전체 분모를 만들지 않고 확인 건만 보여준다. 완료한 작업은 남은 업무에서 제외하되 분모에는 포함하고, 보류는 별도 개수로 보여주며 진행 분모에서 제외한다. 시작한 현재 작업이 4번째이고 실제 완료 3건이면 4/5 진행 중, 하나도 시작하지 않았으면 0/5 예정, 모두 완료면 5/5 완료다. 마지막 범위까지 확인하지 못한 경우는 완료로 표시하지 않는다.
+- 작업 상태는 `running`·`planned`·`waiting` 정상 실행/예정/간격 대기 초록 #30D158, `answer_blocked` 실제 답변 대기 때문에 멈춤 주황 #FF9F0A, `answer_parallel` 답변 대기 중 다른 승인 업무 진행 노랑 #FFD60A, `error` 확인된 오류 빨강 #FF453A, `held`·`unknown` 회색 #8E8E93, `completed` 완료 초록이다. 혼합 상태는 상세에서 색과 수량을 구분한다. 실제 질문·오류는 발신기가 확인해서 넘겨야 한다.
+- 각 작업의 `title` 140자, `character` 40자, `platform` 60자, `kind` 40자 이하 비어 있지 않은 표시 문구만 허용한다. URL·HTML·개인 연락처·비밀번호·비밀 정보·원장 원본 내용 등은 보내지 않는다. 최대 120개 작업과 기존 전체 수신/확정 32KiB 제한을 모두 유지하며 전달 범위가 일부면 `partial`로 표시한다.
+- `remainingWork`는 기존 인증·검증·원자적 확정 경로를 그대로 타며, 변경 여부 fingerprint에도 포함된다. 변경 시 정상 이벤트와 새 seq/revision, 변경이 없을 때만 기존 heartbeat 규칙을 쓴다. 지연 또는 통신 오류 시 전체 업무는 미확인이다. 기존 현재업무의 `display` 필드는 변경하지 않는다.
+
+테스트: `node tests/remaining-work-test.js`, `node tests/work_status_client_test.js`, `php tests/remaining_work_php_test.php`, `php tests/work_status_test.php`. 브라우저 회귀는 Playwright 설치 환경에서 `node tests/remaining-work-browser-test.js` (선택 `CHROME_BIN`, `BOTDASH_TEST_ARTIFACTS`)로 실제 카드 마크업과 예시 데이터를 검증한다. 예시 미리보기·스크린샷은 임시 파일이며 운영 저장소에 포함하지 않는다.

@@ -51,6 +51,7 @@
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha384-PPIZEGYM1v8zp5Py7UjFb79S58UeqCL9pYVnVPURKEqvioPROaVAJKKLzvH2rDnI" crossorigin="anonymous">
   <link rel="stylesheet" href="css/style.css?v=92">
+  <link rel="stylesheet" href="css/remaining-work.css?v=2">
 </head>
 <body data-page="dashboard" class="is-booting">
   <a class="skip" href="#cards">캐릭터 목록으로 건너뛰기</a>
@@ -203,6 +204,11 @@
             </div>
           </article>
         </div>
+        <article id="remainingWorkPanel" class="remaining-work-card" aria-label="전체 남은 업무">
+          <button type="button" class="remaining-work-head" aria-expanded="false" aria-controls="remainingWorkList"><span class="remaining-work-title">전체 남은 업무</span><span class="remaining-work-summary" aria-live="polite">전체 미확인</span><span class="remaining-work-chevron" aria-hidden="true"></span></button>
+          <p class="remaining-work-note">전체 업무 데이터 미확인</p>
+          <ul id="remainingWorkList" class="remaining-work-list"></ul>
+        </article>
         <div class="view-side">
           <div class="view-tabs" role="tablist" aria-label="화면 전환">
             <button type="button" id="tabCards" role="tab" aria-selected="true" aria-controls="cards">
@@ -359,7 +365,8 @@
   <script src="js/reel.js"></script>
   <script src="js/chart.js?v=31"></script>
   <script src="js/login.js?v=2"></script>
-  <script src="js/work-status.js?v=9"></script>
+  <script src="js/remaining-work.js?v=2"></script>
+  <script src="js/work-status.js?v=10"></script>
   <script src="js/app.js?v=72"></script>
 </body>
 </html>

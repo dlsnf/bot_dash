@@ -385,9 +385,11 @@
         if (ticket !== gen || !body) return;
         if (!body.ok || body.link === undefined) throw new Error("body");
         applyPayload(body);
+        if (window.BotDashRemainingWork) window.BotDashRemainingWork.accept(body.remainingWork);
       }).catch(function () {
         if (ticket !== gen) return;
         applyFailure();
+        if (window.BotDashRemainingWork) window.BotDashRemainingWork.accept(null);
       });
     }
 

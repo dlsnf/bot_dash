@@ -1,0 +1,45 @@
+"use strict";
+const assert=require("node:assert/strict");
+const f=require("../js/remaining-work.js");
+const ids=["selection","campaign","review","publish","comments","revision"];
+const coverage=Object.fromEntries(ids.map(k=>[k,"known"]));
+function task(id,category,status,kind="선정 확인"){return {id,category,status,title:"테스트 "+id,character:"테스트 캐릭터",platform:"테스트 플랫폼",kind}}
+function snapshot(revision,tasks,extra={}){return {version:1,scope:"demo-scope",revision,currentCategory:tasks.some(t=>t.category==="selection"&&t.status==="running")?"selection":"",queue:ids,coverage:{...coverage},tasks,...extra}}
+const tasks=[task("s1","selection","completed"),task("s2","selection","completed"),task("s3","selection","completed"),task("s4","selection","running"),task("s5","selection","planned"),
+  task("r1","review","answer_blocked"),task("r2","review","held"),task("c1","campaign","answer_parallel"),task("c2","campaign","planned"),task("c3","campaign","error"),
+  task("p1","publish","planned","일상글"),task("p2","publish","planned","정보글")];
+const st=f.createStore();
+let checks=0;
+function eq(a,b){checks++;assert.deepEqual(a,b)}
+eq(st.accept(snapshot(1,[...tasks,tasks[0]])).ok,true);
+let v=f.summarize(st.current());
+eq(v.rows.map(x=>x.label),["1. 체험단 선정 확인","2. 체험단 조사·신청","3. 리뷰·정산","4. 글 발행","5. 댓글 관리","6. 원고 수정"]);
+eq([v.rows[0].done,v.rows[0].ordinal,v.rows[0].total,v.rows[0].ratio,v.rows[0].ending],[3,4,5,"4/5","진행 중"]);
+eq(v.rows[0].tasks.length,2);
+eq(v.rows[2].total,1);eq(v.rows[2].held,1);eq(v.rows[2].color,"#FF9F0A");
+eq(v.rows[1].counts.map(x=>x.color),["#FF453A","#FFD60A","#30D158"]);
+eq(v.rows[3].ratio,"0/2");eq(v.rows[3].ending,"예정");eq(v.rows[4].complete,true);
+eq(st.accept(snapshot(1,tasks)).changed,false);
+const finished=tasks.map(t=>t.id==="s4"?{...t,status:"completed"}:t.id==="s5"?{...t,status:"running"}:t);
+eq(st.accept(snapshot(2,finished)).ok,true);
+v=f.summarize(st.current());eq([v.rows[0].done,v.rows[0].ordinal,v.rows[0].ratio],[4,5,"5/5"]);
+eq(v.rows[0].tasks.map(t=>t.id),["s5"]);
+eq(st.accept(snapshot(1,tasks)).stale,true);
+eq(st.accept(snapshot(3,[...finished,{...finished[0],status:"running"}])).ok,false);
+eq(st.accept(snapshot(3,tasks)).ok,false);
+eq(st.accept(snapshot(3,finished.filter(t=>t.id!=="s5"))).ok,false);
+const kept=finished.filter(t=>t.id!=="s4");eq(st.accept(snapshot(3,kept)).ok,true);eq(f.summarize(st.current()).rows[0].total,5);
+const allDone=finished.map(t=>({...t,status:"completed"}));
+eq(st.accept(snapshot(4,allDone)).ok,true);v=f.summarize(st.current());eq(v.complete,true);eq(v.rows.find(r=>r.id==="selection").ratio,"5/5");eq(v.rows.find(r=>r.id==="selection").ending,"완료");eq(v.rows.every(r=>!r.tasks.length),true);
+eq(st.accept(snapshot(1,[],{scope:"new-scope",coverage:{...coverage,comments:"partial",revision:"unknown"}})).ok,true);
+v=f.summarize(st.current());eq(v.complete,false);eq(v.rows[4].ratio,"미확인");eq(v.rows[4].complete,false);eq(v.uncertain,2);
+eq(f.summarize(null).uncertain,6);
+eq(f.normalize(snapshot(1,tasks)).tasks.length,tasks.length);
+const moved=tasks.map(t=>t.id==="p1"?{...t,status:"running"}:t);
+const reordered=f.summarize(f.normalize(snapshot(1,moved,{currentCategory:"publish",queue:["publish","comments","selection","campaign","review","revision"]})));
+eq(reordered.rows[0].label,"1. 글 발행");eq(reordered.rows[1].label,"2. 체험단 선정 확인");
+eq(f.createStore().accept(snapshot(1,tasks,{currentCategory:"publish"})).ok,false);
+eq(f.createStore().accept(snapshot(2147483648,tasks)).ok,false);
+eq(f.createStore().accept(snapshot(1,[{...tasks[0],title:"https://example.invalid"}])).ok,false);
+console.log("PASS",checks,"assertions");
+module.exports={tasks,snapshot,coverage,task};

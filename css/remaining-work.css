@@ -1,0 +1,32 @@
+.remaining-work-card{border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:10px;background:rgba(44,44,46,.92);color:#f2f2f7;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif}
+.remaining-work-head,.remaining-work-line{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.remaining-work-title{margin:0;font-size:14px;font-weight:750;white-space:nowrap}.remaining-work-summary{font-size:11px;color:#a7a7ad;font-weight:700;text-align:right}.is-complete .remaining-work-summary{color:#30D158}
+.remaining-work-list,.remaining-work-tasks{padding:0;margin:7px 0 0;list-style:none;display:grid;gap:4px}.remaining-work-row{border-radius:8px;background:rgba(118,118,128,.24);padding:5px 7px;min-width:0}.remaining-work-label{font-weight:650;font-size:11px}.remaining-work-count{font-variant-numeric:tabular-nums;font-weight:750;font-size:12px;text-align:right}
+.remaining-work-breakdown{display:flex;flex-wrap:wrap;gap:3px 8px;margin-top:3px}.remaining-work-bit{font-size:10px;font-weight:600;line-height:1.3}.remaining-work-bit.is-unknown,.remaining-work-note{color:#8E8E93}.remaining-work-note{font-size:11px;margin:7px 0 0}
+.remaining-work-details{margin-top:3px;font-size:10px}.remaining-work-details summary{width:fit-content;cursor:pointer;color:#a7a7ad}
+.remaining-work-task{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;background:rgba(0,0,0,.16);padding:6px;border-radius:5px}.remaining-work-task-meta{font-size:10px;color:#a7a7ad;overflow-wrap:anywhere}.remaining-work-task-status{font-size:10px;font-weight:700;text-align:right}.remaining-work-task-title{grid-column:1/-1;overflow-wrap:anywhere;font-size:11px}
+@media(min-width:1080px){.view-bar{display:grid;grid-template-columns:minmax(175px,1fr) minmax(295px,385px) minmax(325px,400px);gap:12px 16px}.view-side{grid-column:1;grid-row:1}.work-status-sticky{width:100%;grid-column:3;grid-row:1}.remaining-work-card{grid-column:2;grid-row:1}}
+@media(min-width:768px) and (max-width:1079px){.view-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 16px}.view-side{grid-column:1/-1;grid-row:1}.work-status-sticky{width:100%;grid-column:2;grid-row:2}.remaining-work-card{grid-column:1;grid-row:2}}
+@media(max-width:767px){.remaining-work-card{margin-bottom:12px}.remaining-work-label{font-size:12px}.remaining-work-count{font-size:13px}.remaining-work-bit{font-size:11px}}
+
+
+/* Compact default: six cells, 2×3, like the existing Notify status card. */
+.remaining-work-card{padding:8px 10px 7px}
+.remaining-work-head{width:100%;border:0;background:transparent;padding:0;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.remaining-work-head:focus-visible{outline:2px solid rgba(255,255,255,.45);outline-offset:2px}
+.remaining-work-summary{margin-left:auto}
+.remaining-work-chevron{width:6px;height:6px;flex:none;border-right:1px solid #8E8E93;border-bottom:1px solid #8E8E93;transform:rotate(45deg);margin:0 3px 3px}
+.is-expanded .remaining-work-chevron{transform:rotate(225deg);margin:3px 3px 0}
+.remaining-work-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:7px}
+.remaining-work-row{padding:4px 6px;min-height:32px}
+.remaining-work-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;min-height:24px}
+.remaining-work-label{font-size:10px;line-height:1.15;overflow-wrap:anywhere}
+.remaining-work-count{font-size:11px;line-height:1.15;max-width:80px;overflow-wrap:anywhere}
+.remaining-work-card:not(.is-expanded) .remaining-work-breakdown,.remaining-work-card:not(.is-expanded) .remaining-work-details{display:none}
+.remaining-work-card.is-expanded .remaining-work-list{grid-template-columns:minmax(0,1fr)}
+.remaining-work-card.is-expanded .remaining-work-row{padding:6px 7px}
+.remaining-work-card.is-expanded .remaining-work-label{font-size:12px}
+.remaining-work-card.is-expanded .remaining-work-count{font-size:13px;max-width:none}
+@media(max-width:767px){
+ .remaining-work-label{font-size:10px}.remaining-work-count{font-size:11px}
+}

@@ -1,0 +1,74 @@
+"use strict";
+const {chromium}=require("playwright");
+const fs=require("node:fs");
+const assert=require("node:assert/strict");
+const path=require("node:path");
+const {tasks,snapshot,coverage,task}=require("./remaining-work-test.js");
+const root=path.join(__dirname,".."), out=process.env.BOTDASH_TEST_ARTIFACTS || fs.mkdtempSync(path.join(require("node:os").tmpdir(),"botdash-overview-test-"));
+fs.mkdirSync(out,{recursive:true});
+const src=fs.readFileSync(path.join(root,"index.html"),"utf8");
+const markup=src.slice(src.indexOf('<div class="view-bar">'),src.indexOf('<p id="statErrors"'));
+const style=fs.readFileSync(path.join(root,"css/style.css"),"utf8")+"\n"+fs.readFileSync(path.join(root,"css/remaining-work.css"),"utf8");
+const currentScript=fs.readFileSync(path.join(root,"js/work-status.js"),"utf8");
+const overallScript=fs.readFileSync(path.join(root,"js/remaining-work.js"),"utf8");
+const queue=["publish","comments","selection","campaign","review","revision"];
+const example=tasks.map(t=>t.id==="s4"?{...t,status:"planned"}:t.id==="r1"?{...t,status:"answer_parallel"}:t.id==="p1"?{...t,status:"running",character:"테스트 이다영",platform:"네이버"}:t);
+const fixture=snapshot(1,[...example,task("pd1","publish","completed","일상글"),task("pd2","publish","completed","정보글"),task("pd3","publish","completed","일상글"),task("m1","comments","planned","댓글 확인"),task("v1","revision","held","미발행 원고")],{coverage:{...coverage,revision:"partial"},currentCategory:"publish",queue});
+const complete=snapshot(3,[...fixture.tasks].map(t=>({...t,status:"completed"})),{currentCategory:"",queue});
+const current={ok:true,link:"live",workId:"demo",display:{title:"테스트 · 이다영 글 발행",icon:"review",tint:"#30D158",trailing:"4/5",metrics:[
+  {label:"작업",value:"일상글 발행",color:"#30D158"},{label:"상태",value:"진행 중",color:"#30D158"},{label:"실행 환경",value:"테스트 환경",color:"#8E8E93"},{label:"담당",value:"테스트 봇",color:"#8E8E93"},{label:"상태 확인",value:"테스트",color:"#8E8E93"},{label:"다음 작업",value:"댓글 확인",color:"#8E8E93"}],progress:{steps:5,step:3}},mirror:true,workers:[],remainingWork:fixture};
+const html='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>로컬 카드 테스트</title><style>'+style+'</style></head><body><main class="wrap"><p style="color:#FFD60A;font-size:15px;font-weight:700;margin:18px 0 0">로컬 테스트 · 예시 데이터 (실제 업무 수량 아님)</p>'+markup+'</main><script>window.fetch=async()=>({ok:true,json:async()=>('+JSON.stringify(current)+')});</script><script>'+overallScript+'</script><script>'+currentScript+'</script><script>window.BotDashWorkStatus.start();</script></body></html>';
+fs.writeFileSync(path.join(out,"preview.html"),html);
+(async()=>{
+if(process.env.PREVIEW_ONLY){console.log("preview created",out);return;}
+const browser=await chromium.launch({...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{}),headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+let checks=0;
+function eq(a,b){checks++;assert.deepEqual(a,b)}
+for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
+ const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+ const errors=[];page.on("pageerror",e=>errors.push(String(e)));
+ await page.setContent(html,{waitUntil:"load"});
+ await page.locator("#remainingWorkPanel .remaining-work-row").first().waitFor();
+ await page.waitForFunction(()=>document.querySelector(".remaining-work-count")?.textContent==="4/5 진행 중");
+ eq(await page.locator(".remaining-work-row").count(),6);
+ eq(await page.locator(".work-status-title").textContent(),"테스트 · 이다영 글 발행");
+ eq(await page.locator(".work-status-fraction").textContent(),"4/5");
+ eq(await page.locator(".remaining-work-count").first().textContent(),"4/5 진행 중");
+ eq(await page.locator(".remaining-work-label").first().textContent(),"1. 글 발행");
+ eq(await page.locator(".remaining-work-count").nth(1).textContent(),"0/1 예정");
+ eq(await page.locator(".remaining-work-count").nth(2).textContent(),"3/5 예정");
+ eq(await page.locator(".remaining-work-count").nth(5).textContent(),"미확인");
+ eq(await page.locator(".remaining-work-task-status").allTextContents().then(x=>x.includes("답변 대기·작업 중")),true);
+ const currentBox=await page.locator("#workStatusPanel").boundingBox(), remainingBox=await page.locator("#remainingWorkPanel").boundingBox();
+ eq(width>767?remainingBox.x+remainingBox.width<=currentBox.x+1:remainingBox.y>=currentBox.y+currentBox.height,true);
+ eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ eq(await page.locator(".remaining-work-list").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
+ eq(remainingBox.height<=165,true);
+ eq(await page.locator(".remaining-work-details summary").first().isVisible(),false);
+ await page.screenshot({path:path.join(out,name+".png"),fullPage:true});
+ await page.locator(".remaining-work-head").click();
+ eq(await page.locator(".remaining-work-head").getAttribute("aria-expanded"),"true");
+ await page.locator(".remaining-work-details summary").first().click();
+ eq(await page.locator(".remaining-work-details").first().getAttribute("open"),"");
+ eq(await page.locator(".remaining-work-tasks").first().locator("li").count(),2);
+ await page.screenshot({path:path.join(out,name+"-detail.png"),fullPage:true});
+ const advanced=snapshot(2,fixture.tasks.map(t=>t.id==="p1"?{...t,status:"completed"}:t.id==="p2"?{...t,status:"running"}:t),{coverage:fixture.coverage,currentCategory:"publish",queue});
+ await page.evaluate(data=>BotDashRemainingWork.accept(data),advanced);
+ eq(await page.locator(".remaining-work-count").first().textContent(),"5/5 진행 중");
+ eq(await page.locator(".remaining-work-details").first().getAttribute("open"),"");
+ eq(await page.locator(".remaining-work-tasks").first().locator("li").count(),1);
+ await page.evaluate(data=>BotDashRemainingWork.accept(data),advanced);
+ eq(await page.locator(".remaining-work-tasks").first().locator("li").count(),1);
+ await page.evaluate(data=>BotDashRemainingWork.accept(data),complete);
+ eq(await page.locator(".remaining-work-summary").textContent(),"전체 완료");
+ eq(await page.locator(".remaining-work-row").filter({hasText:"글 발행"}).locator(".remaining-work-count").textContent(),"5/5 완료");
+ eq(await page.locator(".remaining-work-details").count(),0);
+ await page.evaluate(()=>BotDashRemainingWork.accept(null));
+ eq(await page.locator(".remaining-work-summary").textContent(),"전체 미확인");
+ eq(await page.locator(".remaining-work-count").first().textContent(),"미확인");
+ eq(errors,[]);
+ await page.close();
+}
+await browser.close();
+console.log("PASS browser",checks,"assertions, desktop/mobile, screenshots:",out);
+})().catch(e=>{console.error(e);process.exitCode=1});

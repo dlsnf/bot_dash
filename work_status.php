@@ -185,6 +185,71 @@ function botdash_work_status_worker($row) {
     );
 }
 
+// Optional overview: strict data only, within the existing 32KiB envelope.
+function botdash_work_status_overview_fields($value, $keys) {
+    if (!is_array($value) || botdash_work_status_is_list($value) || count($value) !== count($keys)) return false;
+    foreach ($keys as $key) if (!array_key_exists($key, $value)) return false;
+    return true;
+}
+function botdash_work_status_overview_key($value) {
+    return is_string($value) && strlen($value) <= 100 && preg_match('/^[A-Za-z0-9][A-Za-z0-9:_-]*$/D', $value);
+}
+function botdash_work_status_read_overview($value) {
+    $categories = array("selection", "campaign", "review", "publish", "comments", "revision");
+    $statuses = array("running", "planned", "waiting", "answer_blocked", "answer_parallel", "error", "held", "unknown", "completed");
+    if (!botdash_work_status_overview_fields($value, array("version", "scope", "revision", "currentCategory", "queue", "coverage", "tasks"))) return null;
+    if ($value["version"] !== 1 || !botdash_work_status_overview_key($value["scope"]) || botdash_work_status_int($value["revision"], 1, 2147483647) === null) return null;
+    $current = $value["currentCategory"];
+    if ($current !== "" && !in_array($current, $categories, true)) return null;
+    $queue = $value["queue"];
+    if (!botdash_work_status_is_list($queue) || count($queue) !== count($categories)) return null;
+    foreach ($categories as $category) if (!in_array($category, $queue, true)) return null;
+    if (!botdash_work_status_overview_fields($value["coverage"], $categories)) return null;
+    $coverage = array();
+    foreach ($categories as $category) {
+        $state = $value["coverage"][$category];
+        if (!in_array($state, array("known", "partial", "unknown"), true)) return null;
+        $coverage[$category] = $state;
+    }
+    if (!botdash_work_status_is_list($value["tasks"]) || count($value["tasks"]) > 120) return null;
+    $tasks = array();
+    $currentActive = $current === "";
+    foreach ($value["tasks"] as $task) {
+        if (!botdash_work_status_overview_fields($task, array("id", "category", "status", "title", "character", "platform", "kind"))) return null;
+        if (!botdash_work_status_overview_key($task["id"]) || !in_array($task["category"], $categories, true) || !in_array($task["status"], $statuses, true)) return null;
+        if ($coverage[$task["category"]] === "unknown") return null;
+        $title = botdash_work_status_text($task["title"], 140, false);
+        $character = botdash_work_status_text($task["character"], 40, false);
+        $platform = botdash_work_status_text($task["platform"], 60, false);
+        $kind = botdash_work_status_text($task["kind"], 40, false);
+        if ($title === null || $character === null || $platform === null || $kind === null) return null;
+        $normalized = array("id" => $task["id"], "category" => $task["category"], "status" => $task["status"], "title" => $title, "character" => $character, "platform" => $platform, "kind" => $kind);
+        if (isset($tasks[$task["id"]]) && $tasks[$task["id"]] !== $normalized) return null;
+        $tasks[$task["id"]] = $normalized;
+        if ($task["category"] === $current && in_array($task["status"], array("running", "waiting"), true)) $currentActive = true;
+    }
+    if (!$currentActive) return null;
+    ksort($tasks, SORT_STRING);
+    return array("version" => 1, "scope" => $value["scope"], "revision" => $value["revision"], "currentCategory" => $current, "queue" => $queue, "coverage" => $coverage, "tasks" => array_values($tasks));
+}
+
+// The sender keeps a stable queue scope. Completed IDs cannot silently reopen;
+// a known work item cannot disappear unless its explicit result is retained.
+function botdash_work_status_overview_transition($previous, $next) {
+    if ($previous === null || $next === null || $previous["scope"] !== $next["scope"]) return true;
+    if ($next["revision"] < $previous["revision"]) return false;
+    if ($next["revision"] === $previous["revision"]) return $previous === $next;
+    $now = array();
+    foreach ($next["tasks"] as $task) $now[$task["id"]] = $task;
+    foreach ($previous["tasks"] as $old) {
+        $id = $old["id"];
+        if (!isset($now[$id])) {
+            if ($old["status"] === "completed" || $next["coverage"][$old["category"]] === "known") return false;
+        } elseif ($now[$id]["category"] !== $old["category"] || ($old["status"] === "completed" && $now[$id]["status"] !== "completed")) return false;
+    }
+    return true;
+}
+
 function botdash_work_status_normalize($data, $now) {
     if (!is_array($data) || $data === array() || botdash_work_status_is_list($data)) return array(null, "schema");
     $required = array(
@@ -195,7 +260,7 @@ function botdash_work_status_normalize($data, $now) {
         "dayIndex" => true, "dayTotal" => true, "awaiting" => true, "workers" => true
     );
     foreach ($data as $key => $unused) {
-        if (!is_string($key) || (!isset($required[$key]) && $key !== "display") || botdash_work_status_deny_key($key)) return array(null, "schema");
+        if (!is_string($key) || (!isset($required[$key]) && $key !== "display" && $key !== "remainingWork") || botdash_work_status_deny_key($key)) return array(null, "schema");
     }
     foreach ($required as $key => $unused) {
         if (!array_key_exists($key, $data)) return array(null, "schema");
@@ -243,6 +308,11 @@ function botdash_work_status_normalize($data, $now) {
         $display = botdash_work_status_read_display($data["display"]);
         if ($display === null) return array(null, "schema");
     }
+    $overview = null;
+    if (array_key_exists("remainingWork", $data) && $data["remainingWork"] !== null) {
+        $overview = botdash_work_status_read_overview($data["remainingWork"]);
+        if ($overview === null) return array(null, "schema");
+    }
     return array(array(
         "version" => 1,
         "seq" => $seq,
@@ -264,7 +334,8 @@ function botdash_work_status_normalize($data, $now) {
         "dayTotal" => $dayTotal,
         "awaiting" => $awaiting,
         "workers" => $workers,
-        "display" => $display
+        "display" => $display,
+        "remainingWork" => $overview
     ), "");
 }
 
@@ -290,6 +361,7 @@ function botdash_work_status_stored($fields, $receivedAt) {
         "awaiting" => $fields["awaiting"],
         "workers" => $fields["workers"],
         "display" => $fields["display"],
+        "remainingWork" => $fields["remainingWork"],
         "receivedAt" => $receivedAt
     );
 }
@@ -407,6 +479,7 @@ function botdash_work_status_accept($incoming, $inboxRoot, $confirmed, $expectUi
     list($fields, $error) = botdash_work_status_normalize($data, $now);
     if ($fields === null) return array("ok" => false, "error" => $error === "" ? "schema" : $error);
     $previous = is_file($target) && !is_link($target) ? botdash_work_status_load_stored($target) : null;
+    if ($previous !== null && !botdash_work_status_overview_transition($previous["remainingWork"], $fields["remainingWork"])) return array("ok" => false, "error" => "overview");
     $receivedAt = $now->setTimezone(new DateTimeZone("Asia/Seoul"))->format("Y-m-d\TH:i:sP");
     if (!empty($fields["heartbeat"])) {
         if ($previous === null) return array("ok" => false, "error" => "heartbeat");
@@ -424,6 +497,9 @@ function botdash_work_status_accept($incoming, $inboxRoot, $confirmed, $expectUi
     $body = json_encode($next, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if (!is_string($body)) return array("ok" => false, "error" => "schema");
     $body .= "\n";
+    // A valid input can grow during normalization; never replace the confirmed
+    // record with a file the reader's unchanged size limit would reject.
+    if (strlen($body) > BOTDASH_WORK_STATUS_MAX_BYTES) return array("ok" => false, "error" => "size");
     if (!botdash_work_status_write_atomic($target, $body)) return array("ok" => false, "error" => "io");
     if (is_file($file) && !is_link($file)) @unlink($file);
     return array("ok" => true, "error" => "");
@@ -746,6 +822,7 @@ function botdash_work_status_public($path, $now) {
         "rows" => $rows,
         "display" => $display,
         "mirror" => $sent,
+        "remainingWork" => $delayed ? null : $stored["remainingWork"],
         "done" => $showFraction ? $stored["done"] : 0,
         "total" => $showFraction ? $stored["total"] : 0,
         "showBar" => $showFraction && $stored["total"] > 0,
