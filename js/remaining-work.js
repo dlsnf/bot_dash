@@ -9,6 +9,7 @@
   const S={running:["진행 중","#30D158"],planned:["예정","#30D158"],waiting:["간격 대기","#30D158"],
     answer_blocked:["답변 대기","#FF9F0A"],answer_parallel:["답변 대기·작업 중","#FFD60A"],error:["오류·중단","#FF453A"],
     held:["보류","#8E8E93"],unknown:["미확인","#8E8E93"],completed:["완료","#30D158"]};
+  const NEUTRAL="#AEAEB2";
   const IDS=C.map(x=>x[0]), ORDER=["error","answer_blocked","answer_parallel","running","planned","waiting","held","unknown"];
   const valid=(s,n)=>typeof s==="string"&&s.length>0&&s.length<=n&&!/[\x00-\x1f\x7f<>]/.test(s)&&!/:\/\/|url\(/i.test(s);
   const key=s=>valid(s,100)&&/^[A-Za-z0-9][A-Za-z0-9:_-]*$/.test(s);
@@ -71,8 +72,10 @@
       const current=counts.filter(x=>x.status!=="held"&&x.status!=="planned");
       const primary=current.length===1?current[0]:!current.length?counts.find(x=>x.status==="planned"||x.status==="held"):null;
       const ending=complete?"완료":!active.length&&held?"보류":primary?primary.label:active.length?"복합 상태":"";
-      const color=complete?S.completed[1]:uncertain&&!total?S.unknown[1]:primary?primary.color:uncertain&&!active.length?S.unknown[1]:"#f2f2f7";
-      return {id,label,coverage,done,held,total,ordinal,ratio,ending,color,tasks,counts,complete,uncertain,remaining:active.length};
+      const isCurrent=!!(snapshot&&snapshot.currentCategory===id&&active.some(t=>["running","waiting"].includes(t.status)));
+      const color=isCurrent?S.running[1]:NEUTRAL;
+      const visibleCounts=counts.map(x=>({...x,displayColor:isCurrent&&["running","waiting"].includes(x.status)?x.color:NEUTRAL}));
+      return {id,label,coverage,done,held,total,ordinal,ratio,ending,color,isCurrent,tasks,counts:visibleCounts,complete,uncertain,remaining:active.length};
     });
     const queue=snapshot?snapshot.queue:IDS;
     const rank=row=>snapshot&&snapshot.currentCategory===row.id?0:row.tasks.some(t=>["running","waiting"].includes(t.status))?1:row.tasks.some(t=>["planned","error","answer_blocked","answer_parallel"].includes(t.status))?2:3;
@@ -89,12 +92,13 @@
     top.textContent=v.complete?"전체 완료":(v.uncertain?(v.observed?"확인 "+v.observed+"건 · 전체 미확인":"전체 미확인"):"남은 "+v.observed+"건")+(v.held?" · 보류 "+v.held:"");
     p.dataset.unavailable=unavailable?"1":"0";top.title=notice||top.textContent;p.classList.toggle("is-complete",v.complete);list.replaceChildren();
     v.rows.forEach(row=>{
-      const item=el("li","remaining-work-row"), line=el("div","remaining-work-line"), value=el("span","remaining-work-count",row.ratio+((!row.uncertain||row.total)&&row.ending?" "+row.ending:""));
+      const item=el("li","remaining-work-row"+(row.isCurrent?" is-current":"")), line=el("div","remaining-work-line"), value=el("span","remaining-work-count");
+      const number=el("span","remaining-work-number",row.ratio);number.style.color=row.color;value.append(number);
+      if((!row.uncertain||row.total)&&row.ending){const state=el("span","remaining-work-state"," "+row.ending);state.style.color=row.isCurrent&&["진행 중","간격 대기"].includes(row.ending)?row.color:NEUTRAL;value.append(state);}
       const label=el("span","remaining-work-label",row.label);label.title=row.label;value.title=(row.uncertain&&row.total?"확인된 부분 범위 · 전체 미확인: ":"")+value.textContent;line.append(label,value);item.append(line);
-      value.style.color=row.color;
       const bits=el("div","remaining-work-breakdown");
       if(!row.complete&&row.done)bits.append(el("span","remaining-work-bit","완료 "+row.done));
-      row.counts.forEach(x=>{const b=el("span","remaining-work-bit",x.label+" "+x.count);b.style.color=x.color;bits.append(b)});
+      row.counts.forEach(x=>{const b=el("span","remaining-work-bit",x.label+" "+x.count);b.style.color=x.displayColor;bits.append(b)});
       if(row.uncertain&&row.coverage==="partial")bits.append(el("span","remaining-work-bit is-unknown","전체 미확인"));
       if(bits.children.length)item.append(bits);
       list.append(item);

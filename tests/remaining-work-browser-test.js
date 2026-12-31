@@ -37,6 +37,8 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  eq(await page.locator(".work-status-fraction").textContent(),"4/5");
  eq(await page.locator(".remaining-work-count").first().textContent(),"4/5 진행 중");
  eq(await page.locator(".remaining-work-label").first().textContent(),"1. 글 발행");
+ eq(await page.locator(".remaining-work-number").first().evaluate(el=>getComputedStyle(el).color),"rgb(48, 209, 88)");
+ eq(await page.locator(".remaining-work-number").nth(1).evaluate(el=>getComputedStyle(el).color),"rgb(174, 174, 178)");
  eq(await page.locator(".remaining-work-count").nth(1).textContent(),"0/1 예정");
  eq(await page.locator(".remaining-work-count").nth(2).textContent(),"부분 3/5 예정");
  eq(await page.locator(".remaining-work-count").nth(5).textContent(),"미확인");
@@ -45,9 +47,8 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  eq(width>767?remainingBox.x+remainingBox.width<=currentBox.x+1:remainingBox.y>=currentBox.y+currentBox.height,true);
  eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  eq(await page.locator(".remaining-work-list").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
- eq(remainingBox.height<=90,true);
- eq(Math.abs(remainingBox.height-currentBox.height)<=8,true);
- eq(Math.abs(remainingBox.width-currentBox.width)<=1,true);
+ eq(remainingBox.height<=(width>767?100:120),true);
+ if(width>767){eq(remainingBox.width>=500&&remainingBox.width<=560,true);eq(Math.abs(currentBox.width-400)<=1,true);}else{eq(Math.abs(remainingBox.width-currentBox.width)<=1,true);}
  eq(await page.locator(".remaining-work-details").count(),0);
  const currentHead=page.locator(".work-status-head");
  const arrow=page.locator(".work-status-chevron");
@@ -66,6 +67,10 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  await page.locator(".remaining-work-head").click();
  eq(await page.locator(".remaining-work-head").getAttribute("aria-expanded"),"true");
  eq(await page.locator(".remaining-work-row:visible").count(),6);
+ eq(await page.locator(".remaining-work-row.is-current").count(),1);
+ eq(await page.locator(".remaining-work-row.is-current .remaining-work-bit").evaluateAll(els=>els.map(el=>getComputedStyle(el).color).filter(c=>c!=="rgb(174, 174, 178)")),["rgb(48, 209, 88)"]);
+ eq(await page.locator(".remaining-work-row:not(.is-current) .remaining-work-number,.remaining-work-row:not(.is-current) .remaining-work-bit").evaluateAll(els=>els.every(el=>getComputedStyle(el).color==="rgb(174, 174, 178)")),true);
+ eq(await page.locator(".remaining-work-number,.remaining-work-state").evaluateAll(els=>els.every(el=>getComputedStyle(el).whiteSpace==="nowrap"&&el.scrollWidth<=el.clientWidth+1)),true);
  eq(await page.locator(".remaining-work-list").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
  eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  eq(await page.locator(".remaining-work-details").count(),0);
