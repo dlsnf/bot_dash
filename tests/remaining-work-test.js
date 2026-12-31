@@ -68,5 +68,10 @@ for(const title of ["13:00 다른 시간","미정","24:00 오류","15:60 오류"
   eq(schedule(selection.map((t,i)=>i===29?{...t,title}:t)).ending,"예정");
 }
 eq(schedule(selection.map(t=>({...t,title:"09:30 발표"}))).ending,"09:30 예정");
+for(const publish of ["known","partial"]){
+  const heldOnly=f.summarize(f.normalize(snapshot(1,[task("h1","publish","held"),task("h2","publish","held")],{coverage:{...coverage,publish}})));
+  const row=heldOnly.rows.find(r=>r.id==="publish");
+  eq([row.ratio,row.ending,row.total,heldOnly.complete],["보류 2건","",0,false]);
+}
 console.log("PASS",checks,"assertions");
 module.exports={tasks,snapshot,coverage,task};

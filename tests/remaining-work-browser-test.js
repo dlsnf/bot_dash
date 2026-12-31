@@ -1,5 +1,5 @@
 "use strict";
-const {chromium}=require("playwright");
+const {chromium,webkit}=require("playwright");
 const fs=require("node:fs");
 const assert=require("node:assert/strict");
 const path=require("node:path");
@@ -21,7 +21,7 @@ const html='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta nam
 fs.writeFileSync(path.join(out,"preview.html"),html);
 (async()=>{
 if(process.env.PREVIEW_ONLY){console.log("preview created",out);return;}
-const browser=await chromium.launch({...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{}),headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
+const browser=process.env.BOTDASH_WEBKIT?await webkit.launch({headless:true}):await chromium.launch({...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{}),headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
 let checks=0;
 function eq(a,b){checks++;assert.deepEqual(a,b)}
 for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
@@ -41,7 +41,7 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  eq(await page.locator(".remaining-work-number").nth(1).evaluate(el=>getComputedStyle(el).color),"rgb(174, 174, 178)");
  eq(await page.locator(".remaining-work-count").nth(1).textContent(),"0/1 · 예정");
  eq(await page.locator(".remaining-work-count").nth(2).textContent(),"3/5 · 예정");
- eq(await page.locator(".remaining-work-count").nth(5).textContent(),"미확인");
+ eq(await page.locator(".remaining-work-count").nth(5).textContent(),"보류 1건");
  eq(await page.locator(".remaining-work-bit").allTextContents().then(x=>x.includes("답변 대기·작업 중 1")),true);
  const currentBox=await page.locator("#workStatusPanel").boundingBox(), remainingBox=await page.locator("#remainingWorkPanel").boundingBox();
  eq(width>767?remainingBox.x+remainingBox.width<=currentBox.x+1:remainingBox.y>=currentBox.y+currentBox.height,true);
@@ -103,6 +103,65 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  await page.locator(".remaining-work-head").click();
  eq(await page.locator(".remaining-work-row:visible").count(),2);
  eq(await page.locator(".remaining-work-note").count(),0);
+ eq(errors,[]);
+ await page.close();
+}
+// Load the real dashboard, including its ResizeObserver, with all requests intercepted.
+const mobileTasks=[
+ ...Array.from({length:29},(_,i)=>task("s"+i,"selection",i<27?"completed":i===27?"waiting":"planned")),
+ ...Array.from({length:3},(_,i)=>task("c"+i,"campaign","completed")),
+ ...Array.from({length:12},(_,i)=>task("h"+i,"publish","held"))
+];
+const mobileSnapshot=snapshot(1,mobileTasks,{currentCategory:"selection",coverage:{...coverage,campaign:"partial"}});
+const mobileStatus={...current,remainingWork:mobileSnapshot,display:{...current.display,title:"체험단 · 선정 확인",trailing:"18:30",
+ metrics:[{label:"작업",value:"18:30",color:"#AEAEB2"},{label:"상태",value:"예정 대기 (18:30)",color:"#AEAEB2"},...current.display.metrics.slice(2)]}};
+for(const [width,height] of [[320,568],[375,812],[390,844],[430,932]]){
+ const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+ const errors=[];
+ page.on("pageerror",e=>errors.push(String(e)));
+ await page.route("**/*",route=>{
+   const url=new URL(route.request().url());
+   if(url.hostname!=="dashboard.test")return route.abort();
+   const file=url.pathname.slice(1);
+   if(file==="index.html"||/^(js|css)\/[\w-]+\.(js|css)$/.test(file))
+     return route.fulfill({path:path.join(root,file==="js/config.js"?"js/config.example.js":file)});
+   return route.fulfill({json:file==="work_status.php"?mobileStatus:url.searchParams.has("list")?[]:{ok:true,posts:[]}});
+ });
+ await page.goto("https://dashboard.test/index.html");
+ await page.locator(".remaining-work-row").first().waitFor({timeout:5000});
+ // Give the empty character list enough height to exercise the sticky boundary.
+ await page.evaluate(()=>{document.querySelector("#content > .wrap").style.minHeight="2400px"});
+ eq(await page.locator(".remaining-work-count").first().textContent(),"28/29 · 간격 대기");
+ eq(await page.locator(".remaining-work-count").nth(1).textContent(),"3/3");
+ eq(await page.locator(".remaining-work-summary").textContent(),"확인 2건 · 전체 미확인 · 보류 12");
+ const measure=async y=>page.evaluate(async y=>{
+   window.scrollTo({top:y,behavior:"instant"});
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   const header=rect(".topbar"),now=rect("#workStatusPanel"),overview=rect("#remainingWorkPanel");
+   const overflow=Array.from(document.querySelectorAll(".remaining-work-head,.remaining-work-summary,.remaining-work-label,.remaining-work-count,.remaining-work-bit,.remaining-work-row")).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent);
+   return {scroll:scrollY,header:header.bottom,current:now.top,gap:overview.top-now.bottom,overview:overview.top,tabs:rect(".view-side").top,overflow,width:document.documentElement.scrollWidth};
+ },y);
+ for(const expanded of [false,true]){
+   if(expanded)await page.locator(".remaining-work-head").click();
+   const start=await measure(0);
+   eq(start.overflow,[]);eq(start.width,width);
+   eq(await page.locator(".remaining-work-row:visible").count(),expanded?6:2);
+   eq(await page.locator(".remaining-work-count:visible").evaluateAll(nodes=>nodes.every(n=>n.offsetHeight<=Math.ceil(parseFloat(getComputedStyle(n).lineHeight)))),true);
+   if(!expanded)await page.screenshot({path:path.join(out,"dashboard-"+width+"-start.png")});
+   const mid=await measure(400),end=await measure(960);
+   console.log(width,expanded?"open":"closed",JSON.stringify([start,mid,end]));
+   for(const m of [mid,end]){
+     eq(Math.abs(m.current-m.header-12)<1,true);eq(m.gap,8);eq(m.overflow,[]);
+   }
+   eq(end.scroll,960);eq(mid.current,end.current);eq(mid.overview,end.overview);eq(end.tabs<mid.tabs,true);
+   await page.screenshot({path:path.join(out,"dashboard-"+width+(expanded?"-open":"-scroll")+".png")});
+ }
+ await page.locator(".work-status-head").click();
+ const both=await measure(600);
+ eq(await page.locator(".remaining-work-row").filter({hasText:"글 발행"}).locator(".remaining-work-count").textContent(),"보류 12건");
+ eq(both.gap,8);eq(both.overflow,[]);
+ eq(await page.locator(".work-status-head").getAttribute("aria-expanded"),"true");
  eq(errors,[]);
  await page.close();
 }
