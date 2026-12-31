@@ -15,18 +15,19 @@
 .remaining-work-head{width:100%;min-height:22px;border:0;background:transparent;padding:0;color:inherit;text-align:left;cursor:pointer;font:inherit}
 .remaining-work-head:focus-visible{outline:2px solid rgba(255,255,255,.45);outline-offset:2px}
 .remaining-work-summary{margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.remaining-work-chevron{width:6px;height:6px;flex:none;border-right:1px solid #8E8E93;border-bottom:1px solid #8E8E93;transform:rotate(45deg);margin:0 3px 3px}
-.is-expanded .remaining-work-chevron{transform:rotate(225deg);margin:3px 3px 0}
+.remaining-work-chevron,.work-status-chevron{width:6px;height:6px;flex:none;border-right:1px solid #8E8E93;border-bottom:1px solid #8E8E93;transform:rotate(45deg);margin:0 3px 3px}
+.is-expanded .remaining-work-chevron,.work-status-card:not(.is-collapsed) .work-status-chevron{transform:rotate(225deg);margin:3px 3px 0}
 .remaining-work-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:7px}
 .remaining-work-row{padding:2px 6px;min-height:22px}
 .remaining-work-line{display:flex;justify-content:space-between;gap:4px;align-items:center;min-height:18px}
 .remaining-work-label{flex:none;max-width:60%;font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .remaining-work-count{min-width:0;font-size:11px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
 .remaining-work-card:not(.is-expanded) .remaining-work-row:nth-child(n+3),.remaining-work-card:not(.is-expanded) .remaining-work-breakdown,.remaining-work-card:not(.is-expanded) .remaining-work-details{display:none}
-.remaining-work-card.is-expanded .remaining-work-list{grid-template-columns:minmax(0,1fr)}
+.remaining-work-card.is-expanded .remaining-work-list{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
 .remaining-work-card.is-expanded .remaining-work-row{padding:6px 7px}
-.remaining-work-card.is-expanded .remaining-work-label{font-size:12px;max-width:none;white-space:normal;overflow-wrap:anywhere}
-.remaining-work-card.is-expanded .remaining-work-count{font-size:13px;white-space:normal;overflow-wrap:anywhere}
+.remaining-work-card.is-expanded .remaining-work-label{font-size:11px;max-width:60%;white-space:normal;overflow-wrap:anywhere}
+.remaining-work-card.is-expanded .remaining-work-count{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.remaining-work-card.is-expanded .remaining-work-task-status{min-width:0;overflow-wrap:anywhere}
 @media(max-width:767px){
  .remaining-work-label{font-size:10px}.remaining-work-count{font-size:11px}
 }
