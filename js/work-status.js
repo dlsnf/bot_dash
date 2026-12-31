@@ -178,6 +178,8 @@
       var workers = payload.workers || [];
       if (workers.length < 2) return null;
       if (userPin) return workers[workerIndex(userPin)] || null;
+      // The explicit Mac mini display is the same primary display sent to the phone.
+      if (payload.mirror) return null;
       var current = workers[focus] || workers[0];
       return current || null;
     }
@@ -209,7 +211,7 @@
       bar.setAttribute("aria-valuenow", String(step));
       bar.replaceChildren();
       if (!show) return;
-      var slots = steps > 16 ? 16 : steps;
+      var slots = steps > 20 ? 20 : steps;
       var filled = Math.round((step / steps) * slots);
       if (step > 0 && filled < 1) filled = 1;
       if (filled > slots) filled = slots;
@@ -296,7 +298,7 @@
         row.appendChild(rowIcon);
         row.appendChild(rowText);
         row.addEventListener("click", function () {
-          userPin = worker.id;
+          userPin = userPin === worker.id ? "" : worker.id;
           focus = workerIndex(worker.id);
           paintWorkers();
           paintDisplay();
@@ -330,7 +332,7 @@
       if (cycleTimer) clearInterval(cycleTimer);
       cycleTimer = 0;
       var workers = payload.workers || [];
-      if (reduceMotion || !payload.cycle || userPin || workers.length < 2) return;
+      if (reduceMotion || payload.mirror || !payload.cycle || userPin || workers.length < 2) return;
       if (document.visibilityState === "hidden") return;
       cycleTimer = setInterval(function () {
         var current = workers[focus];
@@ -349,7 +351,14 @@
     function applyPayload(next) {
       var key = JSON.stringify(next);
       if (key === seen && !failed) return;
-      if (key !== seen) userPin = "";
+      // A heartbeat updates receivedAt/seq without changing the selected worker.
+      // Keep an explicit drilldown only within the same work and while that worker exists.
+      if (key !== seen && userPin) {
+        var sameWork = next.workId === payload.workId;
+        var workers = Array.isArray(next.workers) ? next.workers : [];
+        var pinExists = workers.some(function (worker) { return worker && worker.id === userPin; });
+        if (!sameWork || workers.length < 2 || !pinExists) userPin = "";
+      }
       seen = key;
       failed = false;
       paint(next);

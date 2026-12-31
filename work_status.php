@@ -526,7 +526,7 @@ function botdash_work_status_next_cell($stored, $phase) {
 
 function botdash_work_status_tint_for($tone, $othersRunning) {
     if ($tone === "red") return "#FF453A";
-    if ($tone === "yellow") return $othersRunning ? "#FF9F0A" : "#FFD60A";
+    if ($tone === "yellow") return $othersRunning ? "#FFD60A" : "#FF9F0A";
     if ($tone === "green") return "#30D158";
     return "#8E8E93";
 }
@@ -545,7 +545,7 @@ function botdash_work_status_derive_display($title, $icon, $trailing, $tone, $ot
     $tint = botdash_work_status_tint_for($tone, $othersRunning);
     $quiet = ($tone === "red" || $tone === "yellow") ? $tint : "#8E8E93";
     $progress = null;
-    if ($showBar && $total > 0) $progress = array("steps" => $total, "step" => $done);
+    if ($showBar && $total >= 2 && $total <= 20) $progress = array("steps" => $total, "step" => $done);
     return array(
         "title" => $title,
         "icon" => $icon,
@@ -579,7 +579,7 @@ function botdash_work_status_focus_display($storedWorker, $parentDisplay, $store
     list($nextLabel, $nextValue) = botdash_work_status_next_cell($stored, $stored["phase"]);
     $except = isset($publicWorker["id"]) ? $publicWorker["id"] : "";
     return botdash_work_status_derive_display(
-        $stored["title"],
+        $publicWorker["title"],
         $icon,
         $trailing,
         $tone,
@@ -745,12 +745,13 @@ function botdash_work_status_public($path, $now) {
         "note" => "",
         "rows" => $rows,
         "display" => $display,
+        "mirror" => $sent,
         "done" => $showFraction ? $stored["done"] : 0,
         "total" => $showFraction ? $stored["total"] : 0,
         "showBar" => $showFraction && $stored["total"] > 0,
         "workers" => $workers,
         "pin" => count($workers) >= 2 ? $pin : "",
-        "cycle" => count($workers) >= 2 && !$blocked,
+        "cycle" => count($workers) >= 2 && !$blocked && !$sent,
         "checkedAt" => $stored["checkedAt"],
         "receivedAt" => $stored["receivedAt"],
         "seq" => $stored["seq"],

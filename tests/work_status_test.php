@@ -137,6 +137,10 @@ expect("표시 다음 값", cell_value($view["display"], "다음 작업")["value
 expect("진행 중 다음은 회색", cell_value($view["display"], "다음 작업")["color"], "#8E8E93");
 expect("표시 환경색", cell_value($view["display"], "실행 환경")["color"], "#8E8E93");
 expect("표시 막대", $view["display"]["progress"]["step"] . "/" . $view["display"]["progress"]["steps"], "9/16");
+for ($total = 1; $total <= 21; $total++) {
+    $native = botdash_work_status_derive_display("예시", "draft", "0/" . $total, "green", false, "작업", "작업 중", "Mac mini", "봇", "10:00", "다음", "예시", 0, $total, true);
+    expect("파생 막대 범위 " . $total, $native["progress"], $total >= 2 && $total <= 20 ? array("steps" => $total, "step" => 0) : null);
+}
 $encoded = json_encode($view);
 expect("응답에 경로 없음", strpos($encoded, "/var/") === false, true);
 
@@ -276,8 +280,8 @@ accept($inbox, $confirmed, $uid, $askAt);
 $ask = botdash_work_status_public($confirmed, $askAt);
 expect("답변 대기", $ask["tone"], "yellow");
 expect("문제는 환경색", row_value($ask, "실행 환경")["tone"], "yellow");
-expect("답변 대기만이면 노랑", $ask["display"]["tint"], "#FFD60A");
-expect("막힌 대기는 칸도 노랑", cell_value($ask["display"], "실행 환경")["color"], "#FFD60A");
+expect("답변 대기만이면 주황", $ask["display"]["tint"], "#FF9F0A");
+expect("막힌 대기는 칸도 주황", cell_value($ask["display"], "실행 환경")["color"], "#FF9F0A");
 
 $errAt = new DateTimeImmutable("2026-12-30T18:20:00+09:00");
 $workers = array(
@@ -424,6 +428,8 @@ $shownOk = accept($inbox, $confirmed, $uid, $showAt);
 expect("표시 데이터 반영", $shownOk["ok"], true);
 $shownKept = file_get_contents($confirmed);
 $shown = botdash_work_status_public($confirmed, $showAt);
+expect("직접 보낸 주 표시는 미러", $shown["mirror"], true);
+expect("미러에서 자동 순환 없음", $shown["cycle"], false);
 expect("보낸 셀 순서를 유지", $shown["display"]["metrics"][0]["label"], "다음 12:00");
 expect("보낸 셀 값을 유지", $shown["display"]["metrics"][0]["value"], "체험단 선정 (5/12)");
 expect("보낸 색을 유지", $shown["display"]["metrics"][0]["color"], "#8E8E93");
@@ -530,9 +536,10 @@ write_incoming($inbox, payload($orangeAt, array(
 )));
 expect("다른 작업이 있으면 반영", accept($inbox, $confirmed, $uid, $orangeAt)["ok"], true);
 $orange = botdash_work_status_public($confirmed, $orangeAt);
-expect("다른 작업이 계속되면 주황", $orange["display"]["tint"], "#FF9F0A");
+expect("다른 작업이 계속되면 노랑", $orange["display"]["tint"], "#FFD60A");
 expect("진행 작업봇은 초록", $orange["workers"][0]["display"]["tint"], "#30D158");
-expect("대기 작업봇은 주황", $orange["workers"][1]["display"]["tint"], "#FF9F0A");
+expect("대기 작업봇은 노랑", $orange["workers"][1]["display"]["tint"], "#FFD60A");
+expect("파생 작업봇 제목은 해당 봇", $orange["workers"][1]["display"]["title"], "검수");
 
 $sources = file_get_contents(dirname(__DIR__) . "/work_status.php");
 $sources .= file_get_contents(dirname(__DIR__) . "/bin/work_status_accept.php");
