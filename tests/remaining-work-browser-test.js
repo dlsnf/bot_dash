@@ -31,6 +31,8 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  await page.locator("#remainingWorkPanel .remaining-work-row").first().waitFor();
  await page.waitForFunction(()=>document.querySelector(".remaining-work-count")?.textContent==="4/5 진행 중");
  eq(await page.locator(".remaining-work-row").count(),6);
+ eq(await page.locator(".remaining-work-row:visible").count(),2);
+ eq(await page.locator(".remaining-work-note").count(),0);
  eq(await page.locator(".work-status-title").textContent(),"테스트 · 이다영 글 발행");
  eq(await page.locator(".work-status-fraction").textContent(),"4/5");
  eq(await page.locator(".remaining-work-count").first().textContent(),"4/5 진행 중");
@@ -43,11 +45,14 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  eq(width>767?remainingBox.x+remainingBox.width<=currentBox.x+1:remainingBox.y>=currentBox.y+currentBox.height,true);
  eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  eq(await page.locator(".remaining-work-list").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
- eq(remainingBox.height<=165,true);
+ eq(remainingBox.height<=90,true);
+ eq(Math.abs(remainingBox.height-currentBox.height)<=8,true);
+ eq(Math.abs(remainingBox.width-currentBox.width)<=1,true);
  eq(await page.locator(".remaining-work-details summary").first().isVisible(),false);
  await page.screenshot({path:path.join(out,name+".png"),fullPage:true});
  await page.locator(".remaining-work-head").click();
  eq(await page.locator(".remaining-work-head").getAttribute("aria-expanded"),"true");
+ eq(await page.locator(".remaining-work-row:visible").count(),6);
  await page.locator(".remaining-work-details summary").first().click();
  eq(await page.locator(".remaining-work-details").first().getAttribute("open"),"");
  eq(await page.locator(".remaining-work-tasks").first().locator("li").count(),2);
@@ -66,6 +71,9 @@ for(const [name,width,height] of [["desktop",1280,900],["mobile",390,844]]){
  await page.evaluate(()=>BotDashRemainingWork.accept(null));
  eq(await page.locator(".remaining-work-summary").textContent(),"전체 미확인");
  eq(await page.locator(".remaining-work-count").first().textContent(),"미확인");
+ await page.locator(".remaining-work-head").click();
+ eq(await page.locator(".remaining-work-row:visible").count(),2);
+ eq(await page.locator(".remaining-work-note").count(),0);
  eq(errors,[]);
  await page.close();
 }

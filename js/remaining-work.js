@@ -85,12 +85,12 @@
   function el(tag,cls,label){const n=document.createElement(tag);if(cls)n.className=cls;if(label!=null)n.textContent=label;return n}
   function render(notice, unavailable){
     const p=document.getElementById("remainingWorkPanel");if(!p)return;
-    const v=summarize(unavailable?null:store.current()), top=p.querySelector(".remaining-work-summary"), list=p.querySelector(".remaining-work-list"), note=p.querySelector(".remaining-work-note");
+    const v=summarize(unavailable?null:store.current()), top=p.querySelector(".remaining-work-summary"), list=p.querySelector(".remaining-work-list");
     top.textContent=v.complete?"전체 완료":(v.uncertain?(v.observed?"확인 "+v.observed+"건 · 전체 미확인":"전체 미확인"):"남은 "+v.observed+"건")+(v.held?" · 보류 "+v.held:"");
-    note.hidden=!notice;note.textContent=notice||"";p.classList.toggle("is-complete",v.complete);list.replaceChildren();
+    p.dataset.unavailable=unavailable?"1":"0";top.title=notice||top.textContent;p.classList.toggle("is-complete",v.complete);list.replaceChildren();
     v.rows.forEach(row=>{
       const item=el("li","remaining-work-row"), line=el("div","remaining-work-line"), value=el("span","remaining-work-count",row.ratio+(row.complete?" 완료":!row.uncertain?" "+row.ending:""));
-      line.append(el("span","remaining-work-label",row.label),value);item.append(line);
+      const label=el("span","remaining-work-label",row.label);label.title=row.label;value.title=value.textContent;line.append(label,value);item.append(line);
       value.style.color=row.color;
       const bits=el("div","remaining-work-breakdown");
       if(!row.complete&&row.done)bits.append(el("span","remaining-work-bit","완료 "+row.done));
@@ -112,7 +112,7 @@
   function accept(raw){
     if(raw==null){render("전체 업무 데이터 미확인",true);return}
     const r=store.accept(raw);if(!r.ok){render("자료 검증 실패 · 현재 업무 미확인",true);return r}
-    const note=document.getElementById("remainingWorkPanel")?.querySelector(".remaining-work-note");if(r.changed||(note&&!note.hidden))render("");return r;
+    const panel=document.getElementById("remainingWorkPanel");if(r.changed||(panel&&panel.dataset.unavailable==="1"))render("");return r;
   }
   if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>{
     const panel=document.getElementById("remainingWorkPanel");
@@ -123,7 +123,7 @@
         button.setAttribute("aria-expanded",open?"true":"false");
       });
     }
-    render("전체 업무 데이터 미확인");
+    render("전체 업무 데이터 미확인",true);
   });
   return {accept,normalize,summarize,createStore,statuses:S};
 });
