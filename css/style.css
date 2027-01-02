@@ -450,6 +450,39 @@ html.can-pull-refresh body { overscroll-behavior-y: none; }
   line-height: 1;
 }
 
+/* The review manager is a separate page, not a dashboard tab. Keep its
+   labeled link visible beside the refresh readout; at narrow desktop widths
+   it can wrap without shrinking or moving either existing tab. */
+.view-nav-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.view-nav-actions .tab-meta { align-self: center; }
+
+.review-application-link {
+  flex: 0 0 auto;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.review-application-link:hover {
+  background: rgba(82, 102, 235, 0.16);
+  border-color: rgba(82, 102, 235, 0.38);
+}
+
 /* 시각 칸은 글자 너비만큼만 쓴다. 새로고침 버튼이 글자 바로 옆에 붙게 한다. */
 .tab-updated {
   display: flex;
