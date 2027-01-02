@@ -13,6 +13,9 @@ const html=fs.readFileSync(path.join(root,"index.html"),"utf8")
   .replace('class="is-booting"','');
 const css=fs.readFileSync(path.join(root,"css/style.css"),"utf8");
 const remaining=fs.readFileSync(path.join(root,"css/remaining-work.css"),"utf8");
+const app=fs.readFileSync(path.join(root,"js/app.js"),"utf8");
+// Exercise the unchanged production filter binding independently of authenticated data startup.
+const filterBinding=app.slice(app.indexOf("  function bindToolsToggle()"),app.indexOf("  function bindViewTabs()"))+"\nbindToolsToggle();";
 (async()=>{
  const browser=await chromium.launch({...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{}),headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]});
  let checks=0;
@@ -46,13 +49,32 @@ const remaining=fs.readFileSync(path.join(root,"css/remaining-work.css"),"utf8")
          span.textContent=ch;return span;
        }));
      });
-     const reload=page.locator("#countReload");
-     eq(await link.evaluate(el=>el.previousElementSibling?.id),"countReload");
-     eq(await link.evaluate(el=>el.parentElement.classList.contains("tab-action-pair")),true);
-     eq(await page.locator(".tab-action-pair").evaluate(el=>getComputedStyle(el).flexWrap),"nowrap");
+     const reload=page.locator("#topRefreshBtn"),filter=page.locator("#toolsToggle"),logout=page.locator("#logoutBtn");
+     eq(await link.evaluate(el=>el.previousElementSibling?.id),"topRefreshBtn");
+     eq(await reload.evaluate(el=>el.previousElementSibling?.id),"toolsToggle");
+     eq(await link.evaluate(el=>el.nextElementSibling?.id),"logoutBtn");
+     eq(await link.evaluate(el=>el.parentElement.classList.contains("action-buttons")),true);
+     eq(await page.locator(".tab-meta a").count(),0);
+     eq(await link.getAttribute("title"),"체험단 신청");
+     eq(await link.locator(".fa-clipboard-list").count(),1);
+     eq(await page.locator(".action-buttons").evaluate(el=>getComputedStyle(el).flexWrap),"nowrap");
+     eq(await filter.getAttribute("aria-controls"),"toolPanel");
      const box=await link.boundingBox(), refreshBox=await reload.boundingBox();
      eq(box.x>=refreshBox.x+refreshBox.width-1&&box.x-(refreshBox.x+refreshBox.width)<=10,true);
      eq(Math.abs((box.y+box.height/2)-(refreshBox.y+refreshBox.height/2))<=3,true);
+     const filterBox=await filter.boundingBox(),logoutBox=await logout.boundingBox();
+     eq(refreshBox.x>=filterBox.x+filterBox.width-1&&refreshBox.x-(filterBox.x+filterBox.width)<=10,true);
+     eq(logoutBox.x>=box.x+box.width-1&&logoutBox.x-(box.x+box.width)<=10,true);
+     eq(logoutBox.x+logoutBox.width<=width+1,true);
+     eq(Math.abs((filterBox.y+filterBox.height/2)-(refreshBox.y+refreshBox.height/2))<=3,true);
+     await page.evaluate('(function(){'+filterBinding+'})()');
+     await filter.click();
+     await page.waitForFunction(()=>document.getElementById("toolsToggle").getAttribute("aria-expanded")==="true");
+     eq(await page.locator("#toolPanel").evaluate(el=>el.classList.contains("is-open")),true);
+     eq(await page.locator("#searchInput").isVisible(),true);
+     await filter.click();
+     eq(await filter.getAttribute("aria-expanded"),"false");
+     eq(await page.locator("#toolPanel").evaluate(el=>el.hasAttribute("inert")),true);
      eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
      eq(box.height>=44&&box.x>=0&&box.x+box.width<=width+1,true);
      eq(await link.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
