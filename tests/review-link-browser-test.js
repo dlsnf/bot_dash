@@ -38,7 +38,22 @@ const remaining=fs.readFileSync(path.join(root,"css/remaining-work.css"),"utf8")
      eq(await page.locator(".view-tabs a").count(),0);
      eq(await page.locator("#countUpdated").count(),1);
      eq(await page.locator("#countReload").count(),1);
-     const box=await link.boundingBox();
+     // Match the real rendered timestamp width (not only the initial —).
+     await page.locator("#countUpdated").evaluate(el=>{
+       el.replaceChildren(...Array.from("2027-01-02 22:40:22",ch=>{
+         const span=document.createElement("span");
+         span.className="tab-ch"+(/[0-9]/.test(ch)?" is-digit":ch===" "?" is-gap":"");
+         span.textContent=ch;return span;
+       }));
+     });
+     const reload=page.locator("#countReload");
+     eq(await link.evaluate(el=>el.previousElementSibling?.id),"countReload");
+     eq(await link.evaluate(el=>el.parentElement.classList.contains("tab-action-pair")),true);
+     eq(await page.locator(".tab-action-pair").evaluate(el=>getComputedStyle(el).flexWrap),"nowrap");
+     const box=await link.boundingBox(), refreshBox=await reload.boundingBox();
+     eq(box.x>=refreshBox.x+refreshBox.width-1&&box.x-(refreshBox.x+refreshBox.width)<=10,true);
+     eq(Math.abs((box.y+box.height/2)-(refreshBox.y+refreshBox.height/2))<=3,true);
+     eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
      eq(box.height>=44&&box.x>=0&&box.x+box.width<=width+1,true);
      eq(await link.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
      await link.focus();

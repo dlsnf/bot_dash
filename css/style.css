@@ -450,20 +450,35 @@ html.can-pull-refresh body { overscroll-behavior-y: none; }
   line-height: 1;
 }
 
-/* The review manager is a separate page, not a dashboard tab. Keep its
-   labeled link visible beside the refresh readout; at narrow desktop widths
-   it can wrap without shrinking or moving either existing tab. */
+/* Keep the review manager next to Refresh, not at the far edge.
+   When the full timestamp cannot fit too, only the timestamp wraps:
+   the refresh button and review link stay together, in source/tab order. */
 .view-nav-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  justify-content: flex-start;
   width: 100%;
   min-width: 0;
 }
 
-.view-nav-actions .tab-meta { align-self: center; }
+.view-nav-actions .tab-meta {
+  align-self: center;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.tab-action-pair {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: 8px;
+  white-space: nowrap;
+}
 
 .review-application-link {
   flex: 0 0 auto;
